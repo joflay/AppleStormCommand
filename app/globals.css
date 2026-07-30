@@ -1,0 +1,213 @@
+@import "leaflet/dist/leaflet.css";
+@import "tailwindcss";
+
+:root {
+  --background: #f4f5f3;
+  --surface: #ffffff;
+  --surface-muted: #f7f8f6;
+  --ink: #161817;
+  --ink-muted: #626862;
+  --line: #dfe2dd;
+  --line-strong: #c8cdc6;
+  --brand: #c8342e;
+  --brand-dark: #9e2622;
+  --brand-soft: #f8e9e7;
+  --charcoal: #202321;
+  --success: #35775a;
+  --warning: #a76819;
+  --danger: #b12626;
+  --info: #476780;
+  --shadow-card: 0 1px 2px rgb(17 24 18 / 5%), 0 14px 40px rgb(17 24 18 / 7%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--background);
+  color: var(--ink);
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 85% -10%, rgb(200 52 46 / 8%), transparent 28rem),
+    var(--background);
+  color: var(--ink);
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgb(200 52 46 / 18%);
+}
+
+:focus-visible {
+  outline: 3px solid rgb(200 52 46 / 28%);
+  outline-offset: 2px;
+}
+
+.surface-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: var(--shadow-card);
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.asc-map-marker-shell {
+  background: transparent;
+  border: 0;
+}
+
+.asc-map-marker {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 3px solid white;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--marker-color) 18%, white);
+  box-shadow:
+    0 1px 3px rgb(24 28 25 / 24%),
+    0 5px 18px rgb(24 28 25 / 18%);
+  transition:
+    width 150ms ease,
+    height 150ms ease,
+    transform 150ms ease;
+}
+
+.asc-map-marker > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--marker-color);
+}
+
+.asc-map-marker.is-selected {
+  width: 34px;
+  height: 34px;
+  transform: translate(-3px, -3px);
+  border-color: var(--charcoal);
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 75%),
+    0 8px 24px rgb(24 28 25 / 28%);
+}
+
+.asc-neighborhood-label {
+  border: 1px solid rgb(32 35 33 / 10%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 2px 9px rgb(24 28 25 / 10%);
+  color: #353a36;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.asc-neighborhood-label::before {
+  display: none;
+}
+
+.asc-neighborhood-zone {
+  cursor: pointer;
+}
+
+.leaflet-container.asc-zone-drawing {
+  cursor: crosshair;
+}
+
+.asc-zone-drawing .asc-neighborhood-zone {
+  cursor: crosshair;
+}
+
+.asc-zone-handle-shell {
+  background: transparent;
+  border: 0;
+}
+
+.asc-zone-vertex-handle {
+  display: block;
+  width: 18px;
+  height: 18px;
+  cursor: move;
+  border: 3px solid white;
+  border-radius: 999px;
+  background: var(--brand);
+  box-shadow:
+    0 1px 4px rgb(24 28 25 / 35%),
+    0 0 0 1px rgb(126 28 25 / 30%);
+}
+
+.asc-zone-move-handle {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  cursor: move;
+  place-items: center;
+  border: 3px solid white;
+  border-radius: 999px;
+  background: var(--charcoal);
+  box-shadow:
+    0 2px 5px rgb(24 28 25 / 30%),
+    0 7px 20px rgb(24 28 25 / 24%);
+  color: white;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.leaflet-container {
+  background: #e8ece8;
+  font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  border-radius: 0.5rem 0 0;
+  font-size: 9px;
+}
+
+.leaflet-tooltip.neighborhood-label {
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 1px 8px rgb(24 30 25 / 10%);
+  color: #505651;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  text-transform: uppercase;
+}
