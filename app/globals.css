@@ -87,16 +87,18 @@ a {
 }
 
 .asc-map-marker-shell {
+  display: grid;
+  place-items: center;
   background: transparent;
   border: 0;
 }
 
 .asc-map-marker {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   place-items: center;
-  border: 3px solid white;
+  border: 2px solid white;
   border-radius: 999px;
   background: color-mix(in srgb, var(--marker-color) 18%, white);
   box-shadow:
@@ -109,16 +111,15 @@ a {
 }
 
 .asc-map-marker > span {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   background: var(--marker-color);
 }
 
 .asc-map-marker.is-selected {
-  width: 34px;
-  height: 34px;
-  transform: translate(-3px, -3px);
+  width: 28px;
+  height: 28px;
   border-color: var(--charcoal);
   box-shadow:
     0 0 0 4px rgb(255 255 255 / 75%),

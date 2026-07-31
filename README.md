@@ -5,12 +5,12 @@ coordinating a concentrated storm-response surge. It turns homeowner reports
 into preliminary, manager-reviewable triage and builds explainable inspection
 recommendations across hardcoded focus zones in Pearland and Manvel, Texas.
 
-The product deliberately separates recommendation from assignment. Generating a
-response plan does not assign a contractor, change a request stage, or promise
-an appointment. A storm manager can review and edit the proposed inspector and
-time, restore the original recommendation, and explicitly approve one
-recommendation or the reviewed full plan. Only that approval creates an
-assignment.
+The product separates automatic call ownership from appointment creation.
+Every call inherits the single primary inspector assigned to its neighborhood
+zone; calls are never assigned independently. A response plan recommends an
+appointment inspector and time but does not create an appointment, change a
+request stage, or make a promise. A storm manager reviews and edits that plan,
+and only explicit approval creates the scheduled assignment.
 
 ## Problem addressed
 
@@ -42,10 +42,17 @@ flowchart LR
     PHOTO --> TX
     TX --> DB[("PostgreSQL<br/>apple_storm_command schema")]
     DB --> DASH["Manager /dashboard"]
-    DASH --> PLAN["Deterministic planner"]
+    DASH --> COVERAGE["Manager-assigned zone coverage"]
+    COVERAGE --> OWNER["One primary owner per staffed zone"]
+    OWNER --> DB
+    OWNER --> PLAN["Deterministic priority planner"]
     PLAN --> DRAFT["Editable draft recommendations"]
     DRAFT --> APPROVE{"Explicit manager approval"}
     APPROVE --> DB
+    DB --> ITINERARY["Approved daily contractor itinerary"]
+    DASH --> SEND{"Explicit manager send command"}
+    ITINERARY --> SEND
+    SEND --> GMAIL["Gmail SMTP over TLS"]
     DASH --> MAP["Live OpenStreetMap tiles"]
 ```
 
@@ -66,25 +73,27 @@ flowchart LR
 - OpenAI Realtime API and Agents SDK over browser WebRTC for voice intake
 - Leaflet with live OpenStreetMap tiles and server-side Nominatim geocoding
 - Pure TypeScript deterministic scheduling logic
+- Nodemailer with server-only Gmail app-password authentication for
+  manager-triggered contractor itineraries
 
 ## Hardcoded demonstration area
 
-The prototype accepts only:
+The prototype accepts only addresses inside its active neighborhood polygons:
 
-- Pearland, Texas — ZIP `77581` or `77584`
-- Pomona in Manvel, Texas — ZIP `77578`
+- Pearland, Texas — ZIP `77584`
+- Manvel, Texas — ZIP `77578`
 - Map center `29.5636, -95.3200`
 - Map zoom `12`
 - Timezone `America/Chicago`
 
-The deterministic demo seed contains 15 requests in each of Southdown, Green
-Tee, Pearland Town Center and Pomona. Every seed request uses a real public
-street address and mapped point inside the named zone. Residential addresses
-were exact-matched with the U.S. Census Geocoder; Pearland Town Center uses
-public mixed-use and commercial address points, including the center's official
-`11200 Broadway Street` address. Names, contact details, descriptions, claims
-and insurance data remain fictional and have no relationship to actual
-occupants or property owners.
+The deterministic hurricane demo seed contains 30 requests in each of
+Southdown, Pearland Town Center, Pomona and SouthLake. Every seed request uses
+a real public street address and mapped point inside the named zone. Retained
+points were exact-matched with the U.S. Census Geocoder or public
+OpenStreetMap data; expansion points come from the official Brazoria County
+public-safety address layer. Names, contact details, descriptions, claims and
+insurance data remain fictional and have no relationship to actual occupants
+or property owners.
 
 Every homeowner-submitted request is verified server-side through live
 OpenStreetMap Nominatim geocoding. The returned house number, street, city,
@@ -99,10 +108,12 @@ start per 1.1 seconds.
 
 The address, city, state and ZIP are sent to the configured Nominatim service
 for verification. Map tiles are always loaded from live OpenStreetMap; there
-is no offline map or address-location fallback. The public-service endpoint and
-application-specific user agent are configurable without a code change.
+is no offline map or address-location fallback. The browser map uses the
+canonical `tile.openstreetmap.org` endpoint and displays a retryable error when
+live tiles cannot load. The tile, geocoder, and application-identification
+settings are configurable without a code change.
 
-Address sources were checked on July 30, 2026. Residential candidates were
+Address sources were checked on July 30–31, 2026. Residential candidates were
 cross-checked against public property listings and batch-matched through the
 [U.S. Census Geocoder](https://www.census.gov/data/developers/data-sets/Geocoding-services.html).
 Town Center points are derived from
@@ -110,7 +121,10 @@ Town Center points are derived from
 primary address and mixed-use classification corroborated by the
 [official Pearland Town Center site](https://www.pearlandtowncenter.com/about).
 [Pomona HOA](https://www.pomonahoa.com/communityinformation) identifies Pomona
-as part of Manvel's extraterritorial jurisdiction.
+as part of Manvel's extraterritorial jurisdiction. The expanded exact points
+were selected from the
+[Brazoria County Address Points layer](https://maps.brazoriacountytx.gov/arcgis/rest/services/Landscape/landscapeadditional_public/MapServer/0)
+and checked against the stored polygons.
 
 ## PostgreSQL ownership
 
@@ -121,13 +135,16 @@ database and does not touch objects in other schemas.
 
 The schema contains storm events, requests, availability, analysis history,
 photo bytes, inspectors, work windows, plan drafts, recommendations,
-manager-approved assignments, activity history, and the Nominatim response
-cache/rate state. Uploaded images are stored
+inspector-to-zone coverage, manager-approved assignments, activity history,
+contractor-itinerary delivery history, and the Nominatim response cache/rate
+state. Uploaded images are stored
 as PostgreSQL `bytea`; each image is limited to 5 MB.
 
 `Reset Demo` truncates and reseeds only tables in this application-owned schema,
-inside a transaction. The seed is deterministic and contains exactly 60
+inside a transaction. The seed is deterministic and contains exactly 120
 synthetic requests across four focus zones plus four fictional inspectors.
+Each seeded inspector starts with one assigned neighborhood zone; managers can
+add or remove coverage from the dashboard.
 
 ## Setup
 
@@ -137,6 +154,8 @@ Requirements:
 - An active PostgreSQL database and connection URL
 - A configured OpenAI project key with access to the selected text and Realtime
   models
+- A Gmail account with 2-Step Verification and an app password for itinerary
+  delivery
 
 Install and configure:
 
@@ -155,10 +174,16 @@ npm run db:verify
 npm run db:smoke-geocoding
 npm run db:smoke-plan
 npm run db:smoke-dashboard
+npm run db:smoke-itinerary
 npm run dev
 ```
 
 Open `http://localhost:3000`.
+
+For an already-running pre-hurricane demo that must preserve retained call and
+schedule history, run `npm run db:sync-hurricane` instead of `db:reset`. The
+sync removes Green Tee and its dependent calls, expands every retained zone to
+30 calls, updates the event and analyses, and is safe to rerun.
 
 ### Environment variables
 
@@ -169,9 +194,12 @@ Open `http://localhost:3000`.
 | `DATABASE_SSL` | Yes | `true` only when the database requires TLS |
 | `NOMINATIM_BASE_URL` | No | Defaults to `https://nominatim.openstreetmap.org`; change for a managed or self-hosted compatible service |
 | `NOMINATIM_USER_AGENT` | No | Defaults to the application-specific `AppleStormCommand/0.1 (storm intake address verification)` identifier |
+| `NEXT_PUBLIC_OPENSTREETMAP_TILE_URL` | No | Browser tile template; defaults to `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
 | `OPENAI_API_KEY` | Yes | Server-only standard project key |
 | `OPENAI_MODEL` | Yes | Structured-output-capable Responses API model |
 | `OPENAI_REALTIME_MODEL` | Yes | Realtime voice model; example config uses `gpt-realtime-2.1` |
+| `gmail_user` | Yes | Server-only Gmail sender address for contractor itineraries |
+| `gmail_app_password` | Yes | Server-only Gmail app password; spaces are accepted and removed |
 
 The database scripts read `.env` and then apply optional `.env.local`
 overrides. Next.js loads both files using the same precedence. Both files are
@@ -228,44 +256,77 @@ The prototype does not contact or dispatch them.
 `Generate Response Plan` uses no LLM. The planner:
 
 1. Excludes requests lacking essential information.
-2. Ranks urgency first, then priority and wait age.
-3. Matches residential, multifamily, commercial, emergency-tarping assessment,
+2. Gives the primary zone owner the first scheduling opportunity; configured
+   zone backups are considered only when the owner has no compatible slot.
+3. Ranks urgency first, then priority score and wait age, so higher-priority
+   work consumes each zone's available capacity first.
+4. Matches residential, multifamily, commercial, emergency-tarping assessment,
    and insurance-documentation capabilities.
-4. Respects real homeowner availability, inspector work windows, existing
+5. Respects real homeowner availability, inspector work windows, existing
    assignments, and daily capacity.
-5. Prefers an inspection before a known adjuster appointment when feasible.
-6. Preserves a 20-minute travel/setup buffer.
-7. Uses Haversine distance to rank the nearest qualified route insertion.
-8. Returns an explanation for every recommendation and a reason for every
+6. Prefers an inspection before a known adjuster appointment when feasible.
+7. Preserves a 20-minute travel/setup buffer.
+8. Uses Haversine distance to rank the nearest qualified route insertion.
+9. Returns an explanation for every recommendation and a reason for every
    exception.
+
+Coverage is many-to-many, but ownership is not ambiguous: an inspector can own
+several zones, while each staffed zone has exactly one primary owner and may
+have backup inspectors. Calls dynamically inherit the primary owner; the only
+unassigned operational object is an unstaffed zone. Assigning the first
+inspector staffs a zone automatically. Managers can transfer ownership with
+**Make owner** or remove all coverage to leave the zone unstaffed. Saving
+coverage supersedes any open response-plan draft so recommendations are rebuilt
+against current ownership. Removing an inspector from a zone also returns that
+inspector's not-yet-started approved appointments in the removed zone to the
+priority queue; the manager must review and approve their replacements.
+
+The same panel exposes an explicit itinerary-email command for contractors with
+a real delivery address and at least one upcoming manager-approved stop. The
+panel shows the next approved route and its daily capacity, while the server
+rebuilds that service date from active `approved` or `overridden` assignments at
+send time and orders stops by appointment time. Every delivery receives a
+unique dispatch subject, Message-ID, and entity reference so mail clients treat
+repeat sends as standalone messages. Both HTML and plain-text versions are
+delivered through Gmail over TLS, and the result is recorded in
+`itinerary_email_deliveries`. Draft recommendations and unapproved work are
+never included. The demo recipient
+`clarkkentapple820@gmail.com` is assigned to Jordan Lee; the remaining
+`example.com` inspector addresses are visibly delivery-disabled.
 
 The planning horizon is the current service-area calendar date plus the
 following two dates. Weekends are treated like any other configured working
 date.
 
-Generation writes only `plan_runs` and `plan_recommendations`. Reassigning or
-changing a time edits only that draft. An `assignment` row and
+Generation writes only `plan_runs` and `plan_recommendations`. Reassigning the
+proposed appointment inspector or changing a time edits only that draft and
+does not alter the call’s zone owner. An `assignment` row and
 `inspection_scheduled` stage are created only by explicit approval.
 
 ## Demo walkthrough
 
-1. Open `/dashboard` and review the 60-request Pearland–Manvel surge, metrics,
+1. Open `/dashboard` and review the 120-request Pearland–Manvel hurricane
+   surge, metrics,
    live map, filters, and inspector capacity.
-2. Add and name a neighborhood focus zone by placing at least three vertices,
+2. Under **Inspector capacity**, edit each inspector's neighborhood-zone
+   coverage. One inspector may cover several zones and zones may have backups.
+3. Add and name a neighborhood focus zone by placing at least three vertices,
    or click an existing zone to reshape it with the red boundary vertices or
    move it with the center handle. Save and refresh to show the
    PostgreSQL-backed geometry persists.
-3. Open Sarah Mitchell to show her active leak, preliminary analysis, claim
+4. Open Sarah Mitchell to show her active leak, preliminary analysis, claim
    state, missing information, and timeline.
-4. Generate a response plan and review the projected metrics, explainable
-   recommendations, and exception queue.
-5. Edit an inspector or appointment time, restore the original recommendation,
+5. Generate a response plan and review zone-routed recommendations ordered by
+   priority, projected metrics, and the exception queue.
+6. Edit an inspector or appointment time, restore the original recommendation,
    and approve one reviewed recommendation.
-6. Open `/request`, conduct a Realtime voice intake or type the report, add an
+7. Under **Inspector capacity**, explicitly send Jordan Lee’s approved
+   itinerary to `clarkkentapple820@gmail.com`.
+8. Open `/request`, conduct a Realtime voice intake or type the report, add an
    optional safe photo, submit, and open the new database-backed dashboard
    record.
-7. Demonstrate a manager information review.
-8. Use `Reset Demo` to restore the original deterministic scenario.
+9. Demonstrate a manager information review.
+10. Use `Reset Demo` to restore the original deterministic scenario.
 
 ## Verification
 
@@ -276,7 +337,8 @@ npm test
 npm run build
 ```
 
-Scheduling unit tests cover priority order, capability matching, availability,
+Scheduling unit tests cover zone isolation, backup zone coverage, priority
+ordering within constrained capacity, capability matching, availability,
 incomplete exceptions, immutability, and Haversine behavior.
 
 ## Known prototype limitations
@@ -295,8 +357,9 @@ incomplete exceptions, immutability, and Haversine behavior.
   end-user-triggered prototype volume; a production deployment should point
   `NOMINATIM_BASE_URL` to capacity controlled by the operator.
 - OpenAI is required; there is no AI or voice fallback.
-- The app sends no SMS, email, emergency call, utility dispatch, or customer
-  appointment commitment.
+- The app sends no SMS, emergency call, utility dispatch, customer email, or
+  customer appointment commitment. It sends only a manager-commanded,
+  approved contractor itinerary.
 - Photos are manager-viewed records, not machine-interpreted evidence.
 - This is not a roofing diagnosis, repair authorization, or insurance decision.
 
@@ -308,7 +371,7 @@ incomplete exceptions, immutability, and Haversine behavior.
 - Replace the public prototype Nominatim endpoint with managed or self-hosted
   geocoding capacity and formalize address-data retention.
 - Add road-network routing and inspector mobile check-in.
-- Add assignment cancellation, rescheduling, customer confirmation, and
+- Add general-purpose assignment rescheduling, customer confirmation, and
   outbound communication workflows.
 - Add observability, rate limiting, durable OpenAI job handling, consent and
   retention controls, accessibility testing, and disaster-recovery procedures.

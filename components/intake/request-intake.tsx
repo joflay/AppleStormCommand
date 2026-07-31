@@ -226,7 +226,7 @@ function createInitialForm(initialNow: string): IntakeFormState {
     email: "",
     streetAddress: "",
     city: "Pearland",
-    zipCode: "77581",
+    zipCode: "77584",
     propertyType: "residential",
     stormDate: today,
     description: "",
@@ -487,10 +487,7 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
 
         if (patch.zipCode?.startsWith("77578")) {
           next.city = "Manvel";
-        } else if (
-          patch.zipCode?.startsWith("77581") ||
-          patch.zipCode?.startsWith("77584")
-        ) {
+        } else if (patch.zipCode?.startsWith("77584")) {
           next.city = "Pearland";
         } else if (patch.city === "Manvel") {
           next.zipCode = "77578";
@@ -498,7 +495,7 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
           patch.city === "Pearland" &&
           next.zipCode === "77578"
         ) {
-          next.zipCode = "77581";
+          next.zipCode = "77584";
         }
 
         if (patch.availabilityWindows !== null) {
@@ -683,8 +680,8 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
           </h1>
           <p className="mt-4 text-base leading-7 text-[var(--ink-muted)]">
             Submit safely observed storm conditions for preliminary AI triage
-            and manager review. This form serves Pearland ZIP codes 77581 and
-            77584 plus Pomona-area Manvel ZIP code 77578.
+            and manager review. This form serves active neighborhood zones in
+            Pearland ZIP code 77584 and Manvel ZIP code 77578.
           </p>
         </div>
 
@@ -823,14 +820,14 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
                           city === "Manvel"
                             ? "77578"
                             : current.zipCode === "77578"
-                              ? "77581"
+                              ? "77584"
                               : current.zipCode,
                       }));
                     }}
                     className={cn(fieldClass, "pl-9")}
                   >
                     <option value="Pearland">Pearland</option>
-                    <option value="Manvel">Manvel (Pomona)</option>
+                    <option value="Manvel">Manvel</option>
                   </select>
                 </div>
               </Field>
@@ -853,10 +850,7 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
                     {form.city === "Manvel" ? (
                       <option value="77578">77578</option>
                     ) : (
-                      <>
-                        <option value="77581">77581</option>
-                        <option value="77584">77584</option>
-                      </>
+                      <option value="77584">77584</option>
                     )}
                   </select>
                 </Field>
@@ -1183,8 +1177,9 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
                 </p>
                 <p className="mt-1 max-w-xl text-xs leading-5 text-[var(--ink-muted)]">
                   OpenAI receives the text intake fields, never your photos.
-                  Output is validated before the request is saved. There is no
-                  automated contractor assignment.
+                  Output is validated before the request is saved. The call
+                  inherits its neighborhood-zone owner automatically, but no
+                  appointment is created without manager approval.
                 </p>
               </div>
             </div>

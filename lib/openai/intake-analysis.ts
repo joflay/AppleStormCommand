@@ -12,8 +12,8 @@ import { getOpenAIEnvironment } from "@/lib/env";
 
 const INTAKE_ANALYSIS_INSTRUCTIONS = `
 You provide preliminary storm-intake decision support for Apple Storm Command,
-a synthetic case-study prototype serving Pearland, Texas ZIP codes 77581 and
-77584 plus the Pomona area of Manvel, Texas ZIP code 77578. Convert the supplied
+a synthetic case-study prototype serving active neighborhood zones in Pearland,
+Texas ZIP code 77584 and Manvel, Texas ZIP code 77578. Convert the supplied
 text-only intake facts into the required structured output.
 
 Priority classification:

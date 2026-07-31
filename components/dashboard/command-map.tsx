@@ -10,6 +10,10 @@ import type {
 import type { DashboardRequest } from "@/lib/dashboard/types";
 import { SERVICE_AREA } from "@/lib/domain/service-area";
 
+const OPENSTREETMAP_TILE_URL =
+  process.env.NEXT_PUBLIC_OPENSTREETMAP_TILE_URL ??
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
 function markerColor(request: DashboardRequest): string {
   if (
     request.stage === "completed" ||
@@ -61,7 +65,7 @@ export function CommandMap({
       mapRef.current = map;
       L.control.zoom({ position: "bottomright" }).addTo(map);
       tileLayerRef.current = L.tileLayer(
-        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        OPENSTREETMAP_TILE_URL,
         {
           maxZoom: 18,
           attribution: "&copy; OpenStreetMap contributors",

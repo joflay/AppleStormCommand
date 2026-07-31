@@ -21,6 +21,9 @@ function request(
     id: "request-1",
     confirmationNumber: "ASC-0001",
     fullName: "Test Homeowner",
+    neighborhood: "Southdown",
+    neighborhoodZoneId: "zone-southdown",
+    ownerInspectorId: "inspector-1",
     urgency: "standard",
     priorityScore: 500,
     createdAt: new Date("2026-08-01T14:00:00.000Z"),
@@ -41,6 +44,7 @@ function inspector(
   return {
     id: "inspector-1",
     fullName: "Jordan Lee",
+    assignedZoneIds: ["zone-southdown"],
     baseLatitude: 29.55,
     baseLongitude: -95.29,
     capabilities: ["residential_inspection"],
@@ -106,6 +110,100 @@ test("capability matching excludes an unqualified inspector", () => {
 
   assert.equal(recommendation.inspectorId, null);
   assert.match(recommendation.exceptionReason ?? "", /capabilities/i);
+});
+
+test("inspectors receive recommendations only inside assigned zones", () => {
+  const outsideCoverage = request({
+    neighborhood: "Pomona",
+    neighborhoodZoneId: "zone-pomona",
+    ownerInspectorId: null,
+  });
+  const recommendation = generateSchedulingRecommendations(
+    context([outsideCoverage]),
+  )[0];
+
+  assert.equal(recommendation.inspectorId, null);
+  assert.match(
+    recommendation.exceptionReason ?? "",
+    /no primary inspector/i,
+  );
+});
+
+test("a backup inspector assigned to the same zone can receive compatible work", () => {
+  const commercial = request({
+    requiredCapabilities: ["commercial_inspection"],
+  });
+  const recommendation = generateSchedulingRecommendations(
+    context(
+      [commercial],
+      [
+        inspector(),
+        inspector({
+          id: "commercial-inspector",
+          fullName: "Commercial Inspector",
+          capabilities: ["commercial_inspection"],
+        }),
+      ],
+    ),
+  )[0];
+
+  assert.equal(recommendation.inspectorId, "commercial-inspector");
+});
+
+test("the primary zone owner receives work before an available backup", () => {
+  const recommendation = generateSchedulingRecommendations(
+    context(
+      [request()],
+      [
+        inspector(),
+        inspector({
+          id: "closer-backup",
+          fullName: "Closer Backup",
+          baseLatitude: 29.56,
+          baseLongitude: -95.28,
+        }),
+      ],
+    ),
+  )[0];
+
+  assert.equal(recommendation.inspectorId, "inspector-1");
+  assert.match(recommendation.explanation, /primary owner/i);
+});
+
+test("zone capacity is consumed in priority order", () => {
+  const oneHourWindow = {
+    startAt: dayStart,
+    endAt: new Date(dayStart.getTime() + 60 * 60_000),
+  };
+  const low = request({
+    id: "low",
+    urgency: "low",
+    priorityScore: 200,
+    availabilityWindows: [oneHourWindow],
+  });
+  const high = request({
+    id: "high",
+    urgency: "high",
+    priorityScore: 900,
+    availabilityWindows: [oneHourWindow],
+  });
+  const recommendations = generateSchedulingRecommendations(
+    context(
+      [low, high],
+      [inspector({ workingWindows: [oneHourWindow] })],
+    ),
+  );
+
+  assert.equal(
+    recommendations.find(({ requestId }) => requestId === "high")
+      ?.inspectorId,
+    "inspector-1",
+  );
+  assert.equal(
+    recommendations.find(({ requestId }) => requestId === "low")
+      ?.inspectorId,
+    null,
+  );
 });
 
 test("availability window is respected", () => {

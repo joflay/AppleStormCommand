@@ -71,7 +71,7 @@ function assertServiceArea(submission: IntakeSubmission): void {
     zipCode,
   })) {
     throw new Error(
-      "This prototype accepts Pearland, TX addresses in ZIP codes 77581 or 77584 and Pomona-area Manvel, TX addresses in ZIP code 77578.",
+      "This prototype accepts addresses inside the active Pearland–Manvel neighborhood zones: Pearland ZIP code 77584 and Manvel ZIP code 77578.",
     );
   }
 }
@@ -196,6 +196,25 @@ export async function createStormRequest(input: {
         vertices: neighborhoodZoneVerticesSchema.parse(zone.vertices),
       })),
     );
+    const ownerResult = await client.query<{
+      inspector_id: string;
+      inspector_name: string;
+    }>(
+      `
+        SELECT
+          inspector.id AS inspector_id,
+          inspector.full_name AS inspector_name
+        FROM ${schema}.inspector_zone_assignments AS ownership
+        INNER JOIN ${schema}.inspectors AS inspector
+          ON inspector.id = ownership.inspector_id
+         AND inspector.active = true
+        WHERE ownership.neighborhood_zone_id = $1
+          AND ownership.is_primary = true
+        LIMIT 1
+      `,
+      [location.neighborhoodZoneId],
+    );
+    const owner = ownerResult.rows[0] ?? null;
 
     await client.query(
       `
@@ -346,11 +365,27 @@ export async function createStormRequest(input: {
         detail: `${input.analysis.urgency.replaceAll(
           "_",
           " ",
-        )} urgency; manager review is required before assignment.`,
+        )} urgency; manager review is required before an appointment is created.`,
         actor: "OpenAI intake analysis",
         metadata: {
           source: "openai",
           model: input.analysisModel,
+        },
+      },
+      {
+        type: owner
+          ? "zone_owner_applied"
+          : "zone_unstaffed",
+        title: owner
+          ? "Zone owner applied"
+          : "Neighborhood zone is unstaffed",
+        detail: owner
+          ? `${owner.inspector_name} automatically owns this call because they are the primary inspector for ${location.neighborhood}.`
+          : `This call belongs to ${location.neighborhood}; the zone needs a primary inspector before appointment planning.`,
+        actor: "Zone routing",
+        metadata: {
+          neighborhoodZoneId: location.neighborhoodZoneId,
+          ownerInspectorId: owner?.inspector_id ?? null,
         },
       },
     ];

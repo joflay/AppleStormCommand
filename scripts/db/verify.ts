@@ -6,10 +6,21 @@ import { quotePostgresIdentifier } from "@/lib/utils";
 
 type VerificationRow = {
   active_storm_events: string;
+  non_hurricane_active_events: string;
   neighborhood_zones: string;
+  zones_without_30_calls: string;
+  zones_missing_hurricane_damage_mix: string;
+  requests_with_hail_descriptions: string;
   storm_requests: string;
   current_analyses: string;
   inspectors: string;
+  inspector_zone_assignments: string;
+  primary_zone_owners: string;
+  staffed_zones_without_primary_owner: string;
+  requests_in_unstaffed_zones: string;
+  active_zones_without_inspectors: string;
+  active_inspectors_without_zones: string;
+  active_assignments_outside_zone_coverage: string;
   assignments: string;
   active_assignments: string;
   retired_emergency_review_states: string;
@@ -40,12 +51,66 @@ async function verify(): Promise<void> {
       )::text AS active_storm_events,
       (
         SELECT count(*)
+        FROM ${schema}.storm_events
+        WHERE status = 'active'
+          AND (
+            event_type <> 'hurricane'
+            OR name <> 'Pearland–Manvel Hurricane Wind Surge'
+          )
+      )::text AS non_hurricane_active_events,
+      (
+        SELECT count(*)
         FROM ${schema}.neighborhood_zones AS zone
         INNER JOIN ${schema}.storm_events AS event
           ON event.id = zone.storm_event_id
         WHERE event.status = 'active'
           AND zone.active
       )::text AS neighborhood_zones,
+      (
+        SELECT count(*)
+        FROM (
+          SELECT zone.id
+          FROM ${schema}.neighborhood_zones AS zone
+          INNER JOIN ${schema}.storm_events AS event
+            ON event.id = zone.storm_event_id
+           AND event.status = 'active'
+          LEFT JOIN ${schema}.storm_requests AS request
+            ON request.storm_event_id = zone.storm_event_id
+           AND request.neighborhood = zone.name
+          WHERE zone.active = true
+          GROUP BY zone.id
+          HAVING count(request.id) <> 30
+        ) AS invalid_zone_counts
+      )::text AS zones_without_30_calls,
+      (
+        SELECT count(*)
+        FROM (
+          SELECT zone.id
+          FROM ${schema}.neighborhood_zones AS zone
+          INNER JOIN ${schema}.storm_events AS event
+            ON event.id = zone.storm_event_id
+           AND event.status = 'active'
+          LEFT JOIN ${schema}.storm_requests AS request
+            ON request.storm_event_id = zone.storm_event_id
+           AND request.neighborhood = zone.name
+          WHERE zone.active = true
+          GROUP BY zone.id
+          HAVING
+            NOT bool_or(request.description ILIKE '%shingle%')
+            OR NOT bool_or(request.description ILIKE '%critical%')
+            OR NOT bool_or(request.description ~* '(broken|shattered|cracked).*window|window.*(broken|shattered|cracked)')
+            OR NOT bool_or(request.description ~* '(wiped out|flattened).*fence|fence.*(wiped out|flattened)')
+            OR NOT bool_or(request.description ILIKE '%slightly broken%')
+            OR NOT bool_or(request.description ~* '(downed|fell|came down).*tree|tree.*(downed|fell|came down)')
+            OR NOT bool_or(request.description ILIKE '%roof leak%')
+            OR NOT bool_or(request.description ILIKE '%water damage%')
+        ) AS incomplete_damage_mix
+      )::text AS zones_missing_hurricane_damage_mix,
+      (
+        SELECT count(*)
+        FROM ${schema}.storm_requests
+        WHERE description ~* '\\mhail\\M'
+      )::text AS requests_with_hail_descriptions,
       (
         SELECT count(*) FROM ${schema}.storm_requests
       )::text AS storm_requests,
@@ -55,6 +120,124 @@ async function verify(): Promise<void> {
       (
         SELECT count(*) FROM ${schema}.inspectors WHERE active
       )::text AS inspectors,
+      (
+        SELECT count(*)
+        FROM ${schema}.inspector_zone_assignments AS coverage
+        INNER JOIN ${schema}.inspectors AS inspector
+          ON inspector.id = coverage.inspector_id
+         AND inspector.active = true
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.id = coverage.neighborhood_zone_id
+         AND zone.active = true
+        INNER JOIN ${schema}.storm_events AS event
+          ON event.id = zone.storm_event_id
+         AND event.status = 'active'
+      )::text AS inspector_zone_assignments,
+      (
+        SELECT count(*)
+        FROM ${schema}.inspector_zone_assignments AS ownership
+        INNER JOIN ${schema}.inspectors AS inspector
+          ON inspector.id = ownership.inspector_id
+         AND inspector.active = true
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.id = ownership.neighborhood_zone_id
+         AND zone.active = true
+        INNER JOIN ${schema}.storm_events AS event
+          ON event.id = zone.storm_event_id
+         AND event.status = 'active'
+        WHERE ownership.is_primary = true
+      )::text AS primary_zone_owners,
+      (
+        SELECT count(*)
+        FROM ${schema}.neighborhood_zones AS zone
+        INNER JOIN ${schema}.storm_events AS event
+          ON event.id = zone.storm_event_id
+         AND event.status = 'active'
+        WHERE zone.active = true
+          AND EXISTS (
+            SELECT 1
+            FROM ${schema}.inspector_zone_assignments AS coverage
+            INNER JOIN ${schema}.inspectors AS inspector
+              ON inspector.id = coverage.inspector_id
+             AND inspector.active = true
+            WHERE coverage.neighborhood_zone_id = zone.id
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM ${schema}.inspector_zone_assignments AS ownership
+            INNER JOIN ${schema}.inspectors AS inspector
+              ON inspector.id = ownership.inspector_id
+             AND inspector.active = true
+            WHERE ownership.neighborhood_zone_id = zone.id
+              AND ownership.is_primary = true
+          )
+      )::text AS staffed_zones_without_primary_owner,
+      (
+        SELECT count(*)
+        FROM ${schema}.storm_requests AS request
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.storm_event_id = request.storm_event_id
+         AND zone.name = request.neighborhood
+         AND zone.active = true
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM ${schema}.inspector_zone_assignments AS ownership
+          INNER JOIN ${schema}.inspectors AS inspector
+            ON inspector.id = ownership.inspector_id
+           AND inspector.active = true
+          WHERE ownership.neighborhood_zone_id = zone.id
+            AND ownership.is_primary = true
+        )
+      )::text AS requests_in_unstaffed_zones,
+      (
+        SELECT count(*)
+        FROM ${schema}.neighborhood_zones AS zone
+        INNER JOIN ${schema}.storm_events AS event
+          ON event.id = zone.storm_event_id
+        WHERE event.status = 'active'
+          AND zone.active = true
+          AND NOT EXISTS (
+            SELECT 1
+            FROM ${schema}.inspector_zone_assignments AS coverage
+            INNER JOIN ${schema}.inspectors AS inspector
+              ON inspector.id = coverage.inspector_id
+             AND inspector.active = true
+            WHERE coverage.neighborhood_zone_id = zone.id
+          )
+      )::text AS active_zones_without_inspectors,
+      (
+        SELECT count(*)
+        FROM ${schema}.inspectors AS inspector
+        WHERE inspector.active = true
+          AND NOT EXISTS (
+            SELECT 1
+            FROM ${schema}.inspector_zone_assignments AS coverage
+            INNER JOIN ${schema}.neighborhood_zones AS zone
+              ON zone.id = coverage.neighborhood_zone_id
+             AND zone.active = true
+            INNER JOIN ${schema}.storm_events AS event
+              ON event.id = zone.storm_event_id
+             AND event.status = 'active'
+            WHERE coverage.inspector_id = inspector.id
+          )
+      )::text AS active_inspectors_without_zones,
+      (
+        SELECT count(*)
+        FROM ${schema}.assignments AS assignment
+        INNER JOIN ${schema}.storm_requests AS request
+          ON request.id = assignment.request_id
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.storm_event_id = request.storm_event_id
+         AND zone.name = request.neighborhood
+         AND zone.active = true
+        WHERE assignment.status IN ('approved', 'overridden')
+          AND NOT EXISTS (
+            SELECT 1
+            FROM ${schema}.inspector_zone_assignments AS coverage
+            WHERE coverage.inspector_id = assignment.inspector_id
+              AND coverage.neighborhood_zone_id = zone.id
+          )
+      )::text AS active_assignments_outside_zone_coverage,
       (
         SELECT count(*) FROM ${schema}.assignments
       )::text AS assignments,
@@ -80,7 +263,7 @@ async function verify(): Promise<void> {
         FROM ${schema}.storm_requests
         WHERE state <> 'TX'
            OR NOT (
-             (city = 'Pearland' AND zip_code IN ('77581', '77584'))
+             (city = 'Pearland' AND zip_code = '77584')
              OR (city = 'Manvel' AND zip_code = '77578')
            )
       )::text AS out_of_area_requests,
@@ -106,7 +289,8 @@ async function verify(): Promise<void> {
           AND lower(zone.name) IN (
             'shadow creek',
             'silverlake',
-            'old townsite'
+            'old townsite',
+            'green tee'
           )
       )::text AS retired_neighborhood_zones,
       (
@@ -114,9 +298,9 @@ async function verify(): Promise<void> {
         FROM (
           VALUES
             ('Southdown'),
-            ('Green Tee'),
             ('Pearland Town Center'),
-            ('Pomona')
+            ('Pomona'),
+            ('SouthLake')
         ) AS required(name)
         WHERE NOT EXISTS (
           SELECT 1
@@ -134,7 +318,8 @@ async function verify(): Promise<void> {
         WHERE lower(neighborhood) IN (
           'shadow creek',
           'silverlake',
-          'old townsite'
+          'old townsite',
+          'green tee'
         )
       )::text AS requests_in_retired_neighborhoods,
       (
@@ -165,12 +350,22 @@ async function verify(): Promise<void> {
 
   const expected: Partial<Record<keyof VerificationRow, number>> = {
     active_storm_events: 1,
-    storm_requests: 60,
-    current_analyses: 60,
+    non_hurricane_active_events: 0,
+    neighborhood_zones: 4,
+    zones_without_30_calls: 0,
+    zones_missing_hurricane_damage_mix: 0,
+    requests_with_hail_descriptions: 0,
+    storm_requests: 120,
+    current_analyses: 120,
     inspectors: 4,
+    inspector_zone_assignments: 4,
+    primary_zone_owners: 4,
+    staffed_zones_without_primary_owner: 0,
+    requests_in_unstaffed_zones: 0,
+    active_zones_without_inspectors: 0,
+    active_inspectors_without_zones: 0,
+    active_assignments_outside_zone_coverage: 0,
     retired_emergency_review_states: 0,
-    plan_runs: 0,
-    plan_recommendations: 0,
     out_of_area_requests: 0,
     placeholder_addresses: 0,
     duplicate_request_addresses: 0,
@@ -180,12 +375,6 @@ async function verify(): Promise<void> {
     invalid_information_stages: 0,
     active_assignments_without_scheduled_stage: 0,
   };
-
-  if (count(row, "neighborhood_zones") < 4) {
-    throw new Error(
-      "Database invariant neighborhood_zones expected at least 4 active zones.",
-    );
-  }
 
   for (const [key, expectedCount] of Object.entries(expected) as Array<
     [keyof VerificationRow, number]

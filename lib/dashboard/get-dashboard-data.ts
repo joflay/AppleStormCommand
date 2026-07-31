@@ -71,6 +71,10 @@ type RequestRow = {
   assignment_end_at: Date | null;
   assignment_status: "approved" | "overridden" | "completed" | null;
   assignment_explanation: string | null;
+  owner_inspector_id: string | null;
+  owner_inspector_name: string | null;
+  owner_inspector_initials: string | null;
+  owner_inspector_color: string | null;
 };
 
 type AvailabilityRow = {
@@ -105,10 +109,18 @@ type InspectorRow = {
   id: string;
   full_name: string;
   initials: string;
+  email: string;
   base_label: string;
   capabilities: string[];
   max_daily_appointments: number;
   accent_color: string;
+};
+
+type InspectorZoneRow = {
+  inspector_id: string;
+  neighborhood_zone_id: string;
+  neighborhood_zone_name: string;
+  is_primary: boolean;
 };
 
 type NeighborhoodZoneRow = {
@@ -117,6 +129,11 @@ type NeighborhoodZoneRow = {
   vertices: unknown;
   accent_color: string;
   updated_at: Date;
+  owner_inspector_id: string | null;
+  owner_inspector_name: string | null;
+  owner_inspector_initials: string | null;
+  owner_inspector_color: string | null;
+  coverage_count: number;
 };
 
 function groupByRequest<Row extends { request_id: string }>(
@@ -171,6 +188,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     activityRows,
     photoRows,
     inspectorRows,
+    inspectorZoneRows,
     neighborhoodZoneRows,
   ] =
     await Promise.all([
@@ -217,7 +235,11 @@ export async function getDashboardData(): Promise<DashboardData> {
             assignment.start_at AS assignment_start_at,
             assignment.end_at AS assignment_end_at,
             assignment.status AS assignment_status,
-            assignment.explanation AS assignment_explanation
+            assignment.explanation AS assignment_explanation,
+            owner.id AS owner_inspector_id,
+            owner.full_name AS owner_inspector_name,
+            owner.initials AS owner_inspector_initials,
+            owner.accent_color AS owner_inspector_color
           FROM ${schema}.storm_requests AS request
           INNER JOIN ${schema}.request_analyses AS analysis
             ON analysis.request_id = request.id
@@ -232,6 +254,16 @@ export async function getDashboardData(): Promise<DashboardData> {
           ) AS assignment ON true
           LEFT JOIN ${schema}.inspectors AS inspector
             ON inspector.id = assignment.inspector_id
+          LEFT JOIN ${schema}.neighborhood_zones AS request_zone
+            ON request_zone.storm_event_id = request.storm_event_id
+           AND request_zone.name = request.neighborhood
+           AND request_zone.active = true
+          LEFT JOIN ${schema}.inspector_zone_assignments AS ownership
+            ON ownership.neighborhood_zone_id = request_zone.id
+           AND ownership.is_primary = true
+          LEFT JOIN ${schema}.inspectors AS owner
+            ON owner.id = ownership.inspector_id
+           AND owner.active = true
           WHERE request.storm_event_id = $1
           ORDER BY request.priority_score DESC, request.created_at ASC
         `,
@@ -283,20 +315,66 @@ export async function getDashboardData(): Promise<DashboardData> {
       queryDatabase<InspectorRow>(
         `
           SELECT
-            id, full_name, initials, base_label, capabilities,
+            id, full_name, initials, email, base_label, capabilities,
             max_daily_appointments, accent_color
           FROM ${schema}.inspectors
           WHERE active = true
           ORDER BY full_name
         `,
       ),
+      queryDatabase<InspectorZoneRow>(
+        `
+          SELECT
+            coverage.inspector_id,
+            zone.id AS neighborhood_zone_id,
+            zone.name AS neighborhood_zone_name,
+            coverage.is_primary
+          FROM ${schema}.inspector_zone_assignments AS coverage
+          INNER JOIN ${schema}.inspectors AS inspector
+            ON inspector.id = coverage.inspector_id
+           AND inspector.active = true
+          INNER JOIN ${schema}.neighborhood_zones AS zone
+            ON zone.id = coverage.neighborhood_zone_id
+           AND zone.active = true
+          WHERE zone.storm_event_id = $1
+          ORDER BY coverage.inspector_id, zone.sort_order, zone.name
+        `,
+        [stormEvent.id],
+      ),
       queryDatabase<NeighborhoodZoneRow>(
         `
-          SELECT id, name, vertices, accent_color, updated_at
-          FROM ${schema}.neighborhood_zones
-          WHERE storm_event_id = $1
-            AND active = true
-          ORDER BY sort_order, name
+          SELECT
+            zone.id,
+            zone.name,
+            zone.vertices,
+            zone.accent_color,
+            zone.updated_at,
+            owner.id AS owner_inspector_id,
+            owner.full_name AS owner_inspector_name,
+            owner.initials AS owner_inspector_initials,
+            owner.accent_color AS owner_inspector_color,
+            (
+              SELECT count(*)::integer
+              FROM ${schema}.inspector_zone_assignments AS coverage
+              INNER JOIN ${schema}.inspectors AS covered_inspector
+                ON covered_inspector.id = coverage.inspector_id
+               AND covered_inspector.active = true
+              WHERE coverage.neighborhood_zone_id = zone.id
+            ) AS coverage_count
+          FROM ${schema}.neighborhood_zones AS zone
+          LEFT JOIN LATERAL (
+            SELECT inspector.*
+            FROM ${schema}.inspector_zone_assignments AS ownership
+            INNER JOIN ${schema}.inspectors AS inspector
+              ON inspector.id = ownership.inspector_id
+             AND inspector.active = true
+            WHERE ownership.neighborhood_zone_id = zone.id
+              AND ownership.is_primary = true
+            LIMIT 1
+          ) AS owner ON true
+          WHERE zone.storm_event_id = $1
+            AND zone.active = true
+          ORDER BY zone.sort_order, zone.name
         `,
         [stormEvent.id],
       ),
@@ -307,6 +385,18 @@ export async function getDashboardData(): Promise<DashboardData> {
   const photosByRequest = groupByRequest(photoRows);
   const requests: DashboardRequest[] = requestRows.map((row) => {
     const analysis = intakeAnalysisSchema.parse(row.validated_payload);
+    const owner =
+      row.owner_inspector_id &&
+      row.owner_inspector_name &&
+      row.owner_inspector_initials &&
+      row.owner_inspector_color
+        ? {
+            inspectorId: row.owner_inspector_id,
+            inspectorName: row.owner_inspector_name,
+            inspectorInitials: row.owner_inspector_initials,
+            inspectorColor: row.owner_inspector_color,
+          }
+        : null;
     const assignment: DashboardAssignment | null =
       row.assignment_id &&
       row.assignment_inspector_id &&
@@ -396,6 +486,7 @@ export async function getDashboardData(): Promise<DashboardData> {
       },
       photos,
       availabilityWindows,
+      owner,
       assignment,
       activity,
     };
@@ -425,8 +516,46 @@ export async function getDashboardData(): Promise<DashboardData> {
         scheduledResponseTimes.length
       : 0;
   const scheduledTodayByInspector = new Map<string, number>();
+  const upcomingScheduleByInspector = new Map<
+    string,
+    Map<string, number>
+  >();
+  const ownedOpenCallsByInspector = new Map<string, number>();
+  const ownedAwaitingScheduleByInspector = new Map<string, number>();
+  const coverageByInspector = new Map<
+    string,
+    Array<{ id: string; name: string; isPrimary: boolean }>
+  >();
+
+  for (const coverage of inspectorZoneRows) {
+    const zones = coverageByInspector.get(coverage.inspector_id) ?? [];
+    zones.push({
+      id: coverage.neighborhood_zone_id,
+      name: coverage.neighborhood_zone_name,
+      isPrimary: coverage.is_primary,
+    });
+    coverageByInspector.set(coverage.inspector_id, zones);
+  }
 
   for (const request of requests) {
+    if (
+      request.owner &&
+      !["completed", "inspection_completed"].includes(request.stage)
+    ) {
+      ownedOpenCallsByInspector.set(
+        request.owner.inspectorId,
+        (ownedOpenCallsByInspector.get(request.owner.inspectorId) ?? 0) + 1,
+      );
+      if (!request.assignment) {
+        ownedAwaitingScheduleByInspector.set(
+          request.owner.inspectorId,
+          (ownedAwaitingScheduleByInspector.get(
+            request.owner.inspectorId,
+          ) ?? 0) + 1,
+        );
+      }
+    }
+
     if (
       request.assignment &&
       request.assignment.status !== "completed" &&
@@ -439,18 +568,70 @@ export async function getDashboardData(): Promise<DashboardData> {
           1,
       );
     }
+
+    if (
+      request.assignment &&
+      request.assignment.status !== "completed" &&
+      new Date(request.assignment.endAt) > now
+    ) {
+      const inspectorSchedule =
+        upcomingScheduleByInspector.get(
+          request.assignment.inspectorId,
+        ) ?? new Map<string, number>();
+      const serviceDate = dateKey(
+        new Date(request.assignment.startAt),
+        stormEvent.timezone,
+      );
+      inspectorSchedule.set(
+        serviceDate,
+        (inspectorSchedule.get(serviceDate) ?? 0) + 1,
+      );
+      upcomingScheduleByInspector.set(
+        request.assignment.inspectorId,
+        inspectorSchedule,
+      );
+    }
   }
 
-  const inspectors: DashboardInspector[] = inspectorRows.map((inspector) => ({
-    id: inspector.id,
-    fullName: inspector.full_name,
-    initials: inspector.initials,
-    baseLabel: inspector.base_label,
-    capabilities: inspector.capabilities,
-    maxDailyAppointments: inspector.max_daily_appointments,
-    accentColor: inspector.accent_color,
-    scheduledToday: scheduledTodayByInspector.get(inspector.id) ?? 0,
-  }));
+  const inspectors: DashboardInspector[] = inspectorRows.map((inspector) => {
+    const zones = coverageByInspector.get(inspector.id) ?? [];
+    const upcomingSchedule =
+      upcomingScheduleByInspector.get(inspector.id) ??
+      new Map<string, number>();
+    const nextItineraryServiceDate =
+      [...upcomingSchedule.keys()].sort()[0] ?? null;
+
+    return {
+      id: inspector.id,
+      fullName: inspector.full_name,
+      initials: inspector.initials,
+      email: inspector.email,
+      baseLabel: inspector.base_label,
+      zoneIds: zones.map(({ id }) => id),
+      zoneNames: zones.map(({ name }) => name),
+      primaryZoneIds: zones
+        .filter(({ isPrimary }) => isPrimary)
+        .map(({ id }) => id),
+      primaryZoneNames: zones
+        .filter(({ isPrimary }) => isPrimary)
+        .map(({ name }) => name),
+      capabilities: inspector.capabilities,
+      maxDailyAppointments: inspector.max_daily_appointments,
+      accentColor: inspector.accent_color,
+      scheduledToday: scheduledTodayByInspector.get(inspector.id) ?? 0,
+      upcomingScheduled: [...upcomingSchedule.values()].reduce(
+        (sum, count) => sum + count,
+        0,
+      ),
+      nextItineraryServiceDate,
+      nextItineraryStopCount: nextItineraryServiceDate
+        ? (upcomingSchedule.get(nextItineraryServiceDate) ?? 0)
+        : 0,
+      ownedOpenCalls: ownedOpenCallsByInspector.get(inspector.id) ?? 0,
+      ownedAwaitingSchedule:
+        ownedAwaitingScheduleByInspector.get(inspector.id) ?? 0,
+    };
+  });
   const totalCapacity = inspectors.reduce(
     (sum, inspector) => sum + inspector.maxDailyAppointments,
     0,
@@ -462,6 +643,19 @@ export async function getDashboardData(): Promise<DashboardData> {
       vertices: neighborhoodZoneVerticesSchema.parse(zone.vertices),
       accentColor: zone.accent_color,
       updatedAt: zone.updated_at.toISOString(),
+      owner:
+        zone.owner_inspector_id &&
+        zone.owner_inspector_name &&
+        zone.owner_inspector_initials &&
+        zone.owner_inspector_color
+          ? {
+              inspectorId: zone.owner_inspector_id,
+              inspectorName: zone.owner_inspector_name,
+              inspectorInitials: zone.owner_inspector_initials,
+              inspectorColor: zone.owner_inspector_color,
+            }
+          : null,
+      coverageCount: zone.coverage_count,
     }));
 
   return {
@@ -504,6 +698,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         totalCapacity === 0
           ? 0
           : Math.round((scheduledToday / totalCapacity) * 100),
+      unstaffedZones: neighborhoodZones.filter(({ owner }) => !owner).length,
     },
     urgencyCounts: {
       high: requests.filter((request) => request.analysis.urgency === "high")

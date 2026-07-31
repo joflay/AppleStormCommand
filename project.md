@@ -22,7 +22,7 @@ The application has two connected interfaces:
 1. **Homeowner Intake Portal**
 2. **Storm Manager Command Center**
 
-The central demo should show approximately 60 chaotic post-storm requests being transformed into a prioritized, geographically organized inspection plan.
+The central demo should show 120 chaotic post-hurricane requests being transformed into a prioritized, geographically organized inspection plan.
 
 ## 3. Technology stack
 
@@ -32,11 +32,11 @@ Use a simple, reliable stack optimized for a local demonstration:
 * Tailwind CSS
 * A clean component library such as shadcn/ui
 * Leaflet with OpenStreetMap for the manager map
-* Local seeded JSON or SQLite for prototype data
+* The already-active PostgreSQL database identified by `DATABASE_URL`
 * OpenAI API for structured intake analysis
 * Zod for validating AI-generated structured output
-* Browser audio recording or speech-to-text if practical
-* Deterministic fallback analysis if no OpenAI API key is present
+* OpenAI Realtime API voice intake over browser WebRTC
+* A required, correctly configured OpenAI API key with no AI fallback mode
 
 The application must run with:
 
@@ -248,19 +248,18 @@ Display:
 ## Hardcoded demonstration service area
 
 The prototype will operate exclusively within a hardcoded storm-response
-service area covering Pearland and the Pomona community in Manvel, Texas.
+service area covering focused neighborhoods in Pearland and Manvel, Texas.
 
 Service-area configuration:
 
 - Name: Pearland–Manvel Storm Response Zone
 - Cities:
   - Pearland
-  - Manvel (Pomona)
+  - Manvel
 - State: Texas
 - Supported ZIP codes:
-  - 77581
   - 77584
-  - 77578 (Pomona)
+  - 77578
 - Default map center:
   - Latitude: 29.5636
   - Longitude: -95.3200
@@ -269,9 +268,15 @@ Service-area configuration:
 Initial neighborhood focus zones:
 
 - Southdown
-- Green Tee
 - Pearland Town Center
 - Pomona
+- SouthLake
+
+Each staffed neighborhood zone has exactly one primary inspector. Every call
+inside that zone automatically inherits the primary owner; calls are not
+assigned independently. A zone may also have backup coverage for reviewed
+appointment overrides. If no primary inspector exists, represent the zone—not
+each call inside it—as unstaffed.
 
 
 Use different marker colors for:
@@ -285,7 +290,7 @@ Features:
 
 * Click a marker to open the request summary
 * Filter markers
-* Show assigned inspector
+* Show primary zone owner
 * Show scheduled time
 * Display neighborhood clusters
 * Fit map bounds to all active requests
@@ -304,7 +309,7 @@ Provide a sortable table containing:
 * Claim stage
 * Availability
 * Status
-* Assigned inspector
+* Primary zone owner
 * Scheduled time
 
 Filters:
@@ -314,7 +319,7 @@ Filters:
 * Neighborhood
 * Claim stage
 * Active leak
-* Assigned inspector
+* Primary zone owner
 * Unscheduled only
 
 Sorting:
@@ -391,9 +396,11 @@ A reasonable heuristic is sufficient:
 3. Group requests geographically.
 4. Match capability requirements.
 5. Respect homeowner availability.
-6. Assign the nearest qualified inspector with capacity.
-7. Minimize travel distance within each inspector’s route.
-8. Leave unassignable requests in an exception queue.
+6. Give the neighborhood zone’s primary inspector the first compatible slot.
+7. Use a configured zone backup only when the primary owner has no compatible
+   capability or appointment slot.
+8. Minimize travel distance within each inspector’s route.
+9. Leave requests without a compatible appointment in an exception queue.
 
 Use the Haversine formula for approximate travel distance. Exact real-world routing is not required.
 
@@ -409,10 +416,12 @@ Allow the manager to:
 
 * Approve the full plan
 * Approve individual assignments
-* Reassign an inspector
+* Override the proposed appointment inspector with another inspector covering
+  the same zone
 * Change appointment time
 * Mark a request as requiring additional information
 * Restore the original recommended schedule
+* Email an inspector’s approved daily itinerary on explicit manager command
 * Drag and drop assignments if practical
 
 ## 9. Workflow stages
@@ -433,7 +442,8 @@ Only stages one through three need complete interactive functionality. Later sta
 
 ## 10. Synthetic data
 
-Generate approximately 60 realistic synthetic requests.
+Generate exactly 120 realistic synthetic hurricane-wind requests: 30 in each
+active neighborhood zone.
 
 Requirements:
 
@@ -518,7 +528,7 @@ Use this label in the footer:
 
 Add a visible “Reset Demo” control that restores:
 
-* Original 60 seeded requests
+* Original 120 seeded requests
 * Original inspector assignments
 * Original unscheduled queue
 * Original simulated metrics
@@ -529,10 +539,10 @@ The demo must produce the same results consistently after reset.
 
 * No runtime errors
 * No broken navigation
-* No dependency on live geocoding
+* Live OpenStreetMap geocoding is required; rejected or unavailable lookups
+  produce a retryable error and never use fabricated coordinates
 * No dependency on paid map APIs
-* Graceful failure if AI analysis is unavailable
-* Deterministic fallback for Loom recording
+* OpenAI is assumed to be configured and available; there is no AI fallback
 * Validate all AI output
 * Handle empty or malformed submissions
 * Display helpful loading and error states
@@ -584,14 +594,16 @@ The prototype is complete when:
 2. Voice or text input can be converted into structured intake information.
 3. The request receives a preliminary AI summary and urgency classification.
 4. The new request appears on the manager map and in the queue.
-5. The dashboard contains approximately 60 synthetic storm requests.
+5. The dashboard contains exactly 120 synthetic hurricane-wind requests, 30
+   in each active neighborhood zone.
 6. The manager can generate an inspection-response plan.
 7. Assignments account for priority, location, availability and inspector capability.
 8. Every suggested assignment includes an explanation.
 9. The manager can override a recommendation.
 10. Simulated before-and-after operational metrics are displayed.
 11. The complete primary flow can be demonstrated in under three minutes.
-12. The application works without an external AI key through Demo AI Mode.
+12. The application uses the configured OpenAI API for text analysis and the
+    OpenAI Realtime API for voice intake, with no fabricated fallback.
 13. The application clearly distinguishes preliminary AI recommendations from professional roofing and insurance decisions.
 
 ## 18. Scope discipline
@@ -614,7 +626,7 @@ Do not spend time building:
 * Payments
 * Actual insurance-carrier integrations
 * Real CRM integrations
-* Production SMS or email delivery
+* Production SMS or bulk customer email delivery
 * Exact road-network routing
 * Autonomous insurance decisions
 * Autonomous roof-damage diagnoses

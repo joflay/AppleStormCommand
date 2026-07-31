@@ -117,5 +117,7 @@ export async function createNeighborhoodZone(
     vertices: neighborhoodZoneVerticesSchema.parse(zone.vertices),
     accentColor: zone.accent_color,
     updatedAt: zone.updated_at.toISOString(),
+    owner: null,
+    coverageCount: 0,
   };
 }

@@ -13,6 +13,7 @@ import {
   Inbox,
   ListFilter,
   LoaderCircle,
+  Mail,
   MapPinned,
   RefreshCw,
   Route,
@@ -27,6 +28,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useState,
   useTransition,
@@ -69,6 +71,11 @@ type FilterState = {
   unscheduledOnly: boolean;
 };
 
+type ItineraryDeliveryNotice = {
+  status: "sending" | "sent" | "error";
+  message: string;
+};
+
 const initialFilters: FilterState = {
   urgency: "all",
   stage: "all",
@@ -78,6 +85,17 @@ const initialFilters: FilterState = {
   inspector: "all",
   unscheduledOnly: false,
 };
+
+function formatServiceDateKey(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+}
 
 function RequestPlanPanel({
   plan,
@@ -196,6 +214,10 @@ function RequestPlanPanel({
               </h2>
               <p className="mt-1 text-sm text-[var(--ink-muted)]">
                 Generated {formatDateTime(plan.generatedAt, timeZone)}
+              </p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Primary zone owners receive high → standard → low work first;
+                backups are used only when the owner has no compatible slot.
               </p>
             </div>
             <button
@@ -358,14 +380,20 @@ function RequestPlanPanel({
                               }
                               className="mt-1 h-9 w-full rounded-lg border border-[var(--line)] bg-white px-2 text-xs"
                             >
-                              {inspectors.map((inspector) => (
+                              {inspectors
+                                .filter((inspector) =>
+                                  inspector.zoneNames.includes(
+                                    recommendation.neighborhood,
+                                  ),
+                                )
+                                .map((inspector) => (
                                 <option
                                   key={inspector.id}
                                   value={inspector.id}
                                 >
                                   {inspector.fullName}
                                 </option>
-                              ))}
+                                ))}
                             </select>
                           </label>
                           <div>
@@ -576,9 +604,19 @@ export function DashboardShell({
   );
   const [plan, setPlan] = useState<DraftResponsePlan | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [inspectors, setInspectors] = useState(initialData.inspectors);
   const [neighborhoodZones, setNeighborhoodZones] = useState(
     initialData.neighborhoodZones,
   );
+  const [coverageEditor, setCoverageEditor] = useState<{
+    inspectorId: string;
+    zoneIds: string[];
+    primaryZoneIds: string[];
+  } | null>(null);
+  const [coveragePending, setCoveragePending] = useState(false);
+  const [coverageError, setCoverageError] = useState<string | null>(null);
+  const [itineraryDeliveryNotices, setItineraryDeliveryNotices] =
+    useState<Record<string, ItineraryDeliveryNotice>>({});
   const [isPending, startTransition] = useTransition();
   const neighborhoods = useMemo(
     () =>
@@ -586,6 +624,24 @@ export function DashboardShell({
         .sort(),
     [initialData.requests],
   );
+  const mapCenter = useMemo<[number, number]>(
+    () => [
+      initialData.stormEvent.centerLatitude,
+      initialData.stormEvent.centerLongitude,
+    ],
+    [
+      initialData.stormEvent.centerLatitude,
+      initialData.stormEvent.centerLongitude,
+    ],
+  );
+
+  useEffect(() => {
+    setInspectors(initialData.inspectors);
+  }, [initialData.inspectors]);
+
+  useEffect(() => {
+    setNeighborhoodZones(initialData.neighborhoodZones);
+  }, [initialData.neighborhoodZones]);
 
   const filteredRequests = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -639,7 +695,7 @@ export function DashboardShell({
       }
       if (
         filters.inspector !== "all" &&
-        request.assignment?.inspectorId !== filters.inspector
+        request.owner?.inspectorId !== filters.inspector
       ) {
         return false;
       }
@@ -757,6 +813,279 @@ export function DashboardShell({
     value: FilterState[Key],
   ) {
     setFilters((current) => ({ ...current, [key]: value }));
+  }
+
+  function toggleCoverageZone(zoneId: string) {
+    setCoverageEditor((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const removing = current.zoneIds.includes(zoneId);
+      const zone = neighborhoodZones.find(({ id }) => id === zoneId);
+
+      return removing
+        ? {
+            ...current,
+            zoneIds: current.zoneIds.filter((id) => id !== zoneId),
+            primaryZoneIds: current.primaryZoneIds.filter(
+              (id) => id !== zoneId,
+            ),
+          }
+        : {
+            ...current,
+            zoneIds: [...current.zoneIds, zoneId],
+            primaryZoneIds:
+              zone && !zone.owner
+                ? [...current.primaryZoneIds, zoneId]
+                : current.primaryZoneIds,
+          };
+    });
+  }
+
+  function makePrimaryZoneOwner(zoneId: string) {
+    setCoverageEditor((current) =>
+      current && current.zoneIds.includes(zoneId)
+        ? {
+            ...current,
+            primaryZoneIds: [
+              ...new Set([...current.primaryZoneIds, zoneId]),
+            ],
+          }
+        : current,
+    );
+  }
+
+  async function saveInspectorZoneCoverage(): Promise<void> {
+    if (!coverageEditor) {
+      return;
+    }
+
+    const editedInspector = inspectors.find(
+      ({ id }) => id === coverageEditor.inspectorId,
+    );
+    const removedZoneNames =
+      editedInspector?.zoneIds
+        .filter((zoneId) => !coverageEditor.zoneIds.includes(zoneId))
+        .map(
+          (zoneId) =>
+            neighborhoodZones.find(({ id }) => id === zoneId)?.name ??
+            "an assigned zone",
+        ) ?? [];
+    if (
+      removedZoneNames.length > 0 &&
+      !window.confirm(
+        `Remove ${editedInspector?.fullName ?? "this inspector"} from ${removedZoneNames.join(
+          ", ",
+        )}? Future approved appointments in removed zones will return to priority planning for manager review.`,
+      )
+    ) {
+      return;
+    }
+
+    setCoveragePending(true);
+    setCoverageError(null);
+
+    try {
+      const response = await fetch(
+        `/api/inspectors/${coverageEditor.inspectorId}/zones`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            zoneIds: coverageEditor.zoneIds,
+            primaryZoneIds: coverageEditor.primaryZoneIds,
+          }),
+        },
+      );
+      const payload = (await response.json()) as {
+        inspectorId?: string;
+        zoneIds?: string[];
+        zoneNames?: string[];
+        primaryZoneIds?: string[];
+        primaryZoneNames?: string[];
+        releasedAssignmentCount?: number;
+        zoneOwners?: Array<{
+          zoneId: string;
+          zoneName: string;
+          inspectorId: string;
+          inspectorName: string;
+          inspectorInitials: string;
+          inspectorColor: string;
+        }>;
+        error?: string;
+      };
+
+      if (
+        !response.ok ||
+        !payload.inspectorId ||
+        !payload.zoneIds ||
+        !payload.zoneNames ||
+        !payload.primaryZoneIds ||
+        !payload.primaryZoneNames ||
+        payload.releasedAssignmentCount === undefined ||
+        !payload.zoneOwners
+      ) {
+        throw new Error(
+          payload.error ?? "Inspector zone coverage could not be saved.",
+        );
+      }
+
+      setInspectors((current) =>
+        current.map((inspector) =>
+          inspector.id === payload.inspectorId
+            ? {
+                ...inspector,
+                zoneIds: payload.zoneIds!,
+                zoneNames: payload.zoneNames!,
+                primaryZoneIds: payload.primaryZoneIds!,
+                primaryZoneNames: payload.primaryZoneNames!,
+              }
+            : {
+                ...inspector,
+                primaryZoneIds: payload.zoneOwners!
+                  .filter(
+                    ({ inspectorId }) => inspectorId === inspector.id,
+                  )
+                  .map(({ zoneId }) => zoneId),
+                primaryZoneNames: payload.zoneOwners!
+                  .filter(
+                    ({ inspectorId }) => inspectorId === inspector.id,
+                  )
+                  .map(({ zoneName }) => zoneName),
+              },
+        ),
+      );
+      const ownerByZone = new Map(
+        payload.zoneOwners.map((owner) => [owner.zoneId, owner]),
+      );
+      setNeighborhoodZones((current) =>
+        current.map((zone) => {
+          const owner = ownerByZone.get(zone.id);
+
+          return {
+            ...zone,
+            owner: owner
+              ? {
+                  inspectorId: owner.inspectorId,
+                  inspectorName: owner.inspectorName,
+                  inspectorInitials: owner.inspectorInitials,
+                  inspectorColor: owner.inspectorColor,
+                }
+              : null,
+          };
+        }),
+      );
+      setCoverageEditor(null);
+      setPlan(null);
+      if (payload.releasedAssignmentCount > 0) {
+        setFeedback(
+          `${payload.releasedAssignmentCount} future approved ${
+            payload.releasedAssignmentCount === 1
+              ? "appointment was"
+              : "appointments were"
+          } returned to priority planning. Generate a fresh response plan to review replacements.`,
+        );
+      }
+      router.refresh();
+    } catch (error) {
+      setCoverageError(
+        error instanceof Error
+          ? error.message
+          : "Inspector zone coverage could not be saved.",
+      );
+    } finally {
+      setCoveragePending(false);
+    }
+  }
+
+  async function sendNextItinerary(
+    inspector: DashboardData["inspectors"][number],
+  ): Promise<void> {
+    if (!inspector.nextItineraryServiceDate) {
+      return;
+    }
+
+    const serviceDateLabel = formatServiceDateKey(
+      inspector.nextItineraryServiceDate,
+    );
+    if (
+      !window.confirm(
+        `Send ${inspector.fullName}'s ${serviceDateLabel} manager-approved itinerary with ${inspector.nextItineraryStopCount} ${
+          inspector.nextItineraryStopCount === 1 ? "stop" : "stops"
+        } to ${inspector.email}? This delivery will be a standalone email.`,
+      )
+    ) {
+      return;
+    }
+
+    setItineraryDeliveryNotices((current) => ({
+      ...current,
+      [inspector.id]: {
+        status: "sending",
+        message: `Sending to ${inspector.email}…`,
+      },
+    }));
+
+    try {
+      const response = await fetch(
+        `/api/inspectors/${inspector.id}/itinerary`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            serviceDate: inspector.nextItineraryServiceDate,
+          }),
+        },
+      );
+      const payload = (await response.json()) as {
+        inspectorName?: string;
+        recipientEmail?: string;
+        assignmentCount?: number;
+        serviceDate?: string;
+        sentAt?: string;
+        error?: string;
+      };
+
+      if (
+        !response.ok ||
+        !payload.recipientEmail ||
+        payload.assignmentCount === undefined ||
+        !payload.serviceDate ||
+        !payload.sentAt
+      ) {
+        throw new Error(
+          payload.error ?? "The contractor itinerary could not be sent.",
+        );
+      }
+
+      const stopLabel =
+        payload.assignmentCount === 1
+          ? "1 approved stop"
+          : `${payload.assignmentCount} approved stops`;
+      const deliveredServiceDate = payload.serviceDate;
+      const deliveredRecipient = payload.recipientEmail;
+      setItineraryDeliveryNotices((current) => ({
+        ...current,
+        [inspector.id]: {
+          status: "sent",
+          message: `${formatServiceDateKey(
+            deliveredServiceDate,
+          )}: ${stopLabel} sent as a standalone email to ${deliveredRecipient}.`,
+        },
+      }));
+    } catch (error) {
+      setItineraryDeliveryNotices((current) => ({
+        ...current,
+        [inspector.id]: {
+          status: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : "The contractor itinerary could not be sent.",
+        },
+      }));
+    }
   }
 
   function generatePlan() {
@@ -927,6 +1256,9 @@ export function DashboardShell({
   }
 
   const metrics = initialData.metrics;
+  const unstaffedZoneCount = neighborhoodZones.filter(
+    ({ owner }) => !owner,
+  ).length;
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
@@ -1000,8 +1332,8 @@ export function DashboardShell({
               Storm manager command center
             </h1>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">
-              Real-time synthetic response posture across Pearland ZIP codes
-              77581 and 77584 and Pomona in Manvel ZIP code 77578.
+              Real-time hurricane response posture across active neighborhood
+              zones in Pearland ZIP 77584 and Manvel ZIP 77578.
             </p>
           </div>
           <p className="numeric text-xs text-[var(--ink-muted)]">
@@ -1009,7 +1341,7 @@ export function DashboardShell({
           </p>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
           <MetricCard
             label="Incoming requests"
             value={metrics.totalRequests}
@@ -1019,9 +1351,16 @@ export function DashboardShell({
           <MetricCard
             label="Unscheduled"
             value={metrics.unscheduledInspections}
-            detail="Awaiting manager decision"
+            detail="Owned calls awaiting a time"
             icon={CalendarClock}
             tone="warning"
+          />
+          <MetricCard
+            label="Unstaffed zones"
+            value={unstaffedZoneCount}
+            detail="Calls inherit zone ownership"
+            icon={MapPinned}
+            tone={unstaffedZoneCount === 0 ? "success" : "warning"}
           />
           <MetricCard
             label="High priority"
@@ -1066,7 +1405,7 @@ export function DashboardShell({
           />
         </section>
 
-        <section className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.45fr)]">
+        <section className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.45fr)]">
           <article className="surface-card overflow-hidden p-1">
             <div className="flex items-center justify-between px-4 py-3">
               <div>
@@ -1076,7 +1415,12 @@ export function DashboardShell({
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                   {filteredRequests.length} visible requests · click a marker
-                  to inspect or a neighborhood zone to edit
+                  to inspect or a neighborhood zone to edit ·{" "}
+                  {unstaffedZoneCount === 0
+                    ? "all zones staffed"
+                    : `${unstaffedZoneCount} unstaffed zone${
+                        unstaffedZoneCount === 1 ? "" : "s"
+                      }`}
                 </p>
               </div>
               <span className="rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
@@ -1085,10 +1429,7 @@ export function DashboardShell({
             </div>
             <div className="h-[480px] overflow-hidden rounded-[13px]">
               <DashboardMap
-                center={[
-                  initialData.stormEvent.centerLatitude,
-                  initialData.stormEvent.centerLongitude,
-                ]}
+                center={mapCenter}
                 requests={filteredRequests}
                 zones={neighborhoodZones}
                 selectedRequestId={selectedRequestId}
@@ -1115,25 +1456,38 @@ export function DashboardShell({
             </div>
           </article>
 
-          <aside className="surface-card overflow-hidden">
-            <div className="border-b border-[var(--line)] px-4 py-3.5">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <UsersRound className="size-4 text-[var(--brand)]" />
-                Inspector capacity
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                Approved workload today
-              </p>
-            </div>
-            <div className="divide-y divide-[var(--line)]">
-              {initialData.inspectors.map((inspector) => {
-                const utilization = Math.round(
-                  (inspector.scheduledToday /
-                    inspector.maxDailyAppointments) *
-                    100,
-                );
-                return (
-                  <article key={inspector.id} className="p-4">
+          <div className="xl:relative xl:self-stretch">
+            <aside className="surface-card overflow-hidden xl:absolute xl:inset-0 xl:flex xl:flex-col">
+              <div className="shrink-0 border-b border-[var(--line)] px-4 py-3.5">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <UsersRound className="size-4 text-[var(--brand)]" />
+                  Inspector capacity
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                  Next approved route / daily limit · calls inherit zone owners
+                </p>
+              </div>
+              <div className="divide-y divide-[var(--line)] xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain">
+                {inspectors.map((inspector) => {
+                  const nextRouteLabel =
+                    inspector.nextItineraryServiceDate
+                      ? formatServiceDateKey(
+                          inspector.nextItineraryServiceDate,
+                        )
+                      : null;
+                  const utilization = Math.round(
+                    (inspector.nextItineraryStopCount /
+                      inspector.maxDailyAppointments) *
+                      100,
+                  );
+                  const itineraryNotice =
+                    itineraryDeliveryNotices[inspector.id];
+                  const hasDeliveryEmail =
+                    !inspector.email.toLowerCase().endsWith("@example.com");
+                  const itinerarySending =
+                    itineraryNotice?.status === "sending";
+                  return (
+                    <article key={inspector.id} className="p-4">
                     <div className="flex items-center gap-3">
                       <span
                         className="grid size-10 place-items-center rounded-full text-xs font-bold text-white"
@@ -1147,12 +1501,21 @@ export function DashboardShell({
                             {inspector.fullName}
                           </p>
                           <p className="numeric text-xs font-bold">
-                            {inspector.scheduledToday}/
+                            {inspector.nextItineraryStopCount}/
                             {inspector.maxDailyAppointments}
                           </p>
                         </div>
                         <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
                           {inspector.baseLabel}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-600">
+                          {nextRouteLabel
+                            ? `${nextRouteLabel} route · ${inspector.upcomingScheduled} approved upcoming`
+                            : "No upcoming approved route"}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold text-slate-600">
+                          {inspector.ownedOpenCalls} open owned ·{" "}
+                          {inspector.ownedAwaitingSchedule} awaiting time
                         </p>
                       </div>
                     </div>
@@ -1170,11 +1533,225 @@ export function DashboardShell({
                         .map((capability) => capability.replaceAll("_", " "))
                         .join(" · ")}
                     </p>
-                  </article>
-                );
-              })}
-            </div>
-          </aside>
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendNextItinerary(inspector)
+                        }
+                        disabled={
+                          itinerarySending ||
+                          !inspector.nextItineraryServiceDate ||
+                          inspector.nextItineraryStopCount === 0 ||
+                          !hasDeliveryEmail
+                        }
+                        title={
+                          !hasDeliveryEmail
+                            ? "Replace the synthetic contractor email before delivery."
+                            : !inspector.nextItineraryServiceDate ||
+                                inspector.nextItineraryStopCount === 0
+                              ? "This contractor has no upcoming approved stops."
+                              : `Send the ${nextRouteLabel} approved itinerary to ${inspector.email} as a standalone email`
+                        }
+                        className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[var(--charcoal)] px-3 text-[10px] font-bold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                      >
+                        {itinerarySending ? (
+                          <LoaderCircle className="size-3 animate-spin" />
+                        ) : (
+                          <Mail className="size-3" />
+                        )}
+                        {itinerarySending
+                          ? "Sending itinerary…"
+                          : nextRouteLabel
+                            ? `Email ${nextRouteLabel} itinerary`
+                            : "No upcoming itinerary"}
+                      </button>
+                      <p
+                        className="mt-1.5 truncate text-[10px] text-[var(--ink-muted)]"
+                        title={inspector.email}
+                      >
+                        {hasDeliveryEmail
+                          ? inspector.email
+                          : "Synthetic email · delivery disabled"}
+                      </p>
+                      {itineraryNotice ? (
+                        <p
+                          role={
+                            itineraryNotice.status === "error"
+                              ? "alert"
+                              : "status"
+                          }
+                          className={cn(
+                            "mt-1 text-[10px] leading-4",
+                            itineraryNotice.status === "sent" &&
+                              "text-emerald-700",
+                            itineraryNotice.status === "error" &&
+                              "text-red-700",
+                            itineraryNotice.status === "sending" &&
+                              "text-[var(--ink-muted)]",
+                          )}
+                        >
+                          {itineraryNotice.message}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                          Neighborhood zones
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverageError(null);
+                            setCoverageEditor({
+                              inspectorId: inspector.id,
+                              zoneIds: [...inspector.zoneIds],
+                              primaryZoneIds: [
+                                ...inspector.primaryZoneIds,
+                              ],
+                            });
+                          }}
+                          className="text-[10px] font-bold text-[var(--brand)]"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      {coverageEditor?.inspectorId === inspector.id ? (
+                        <div className="mt-2">
+                          <div className="space-y-1.5">
+                            {neighborhoodZones.map((zone) => {
+                              const selected =
+                                coverageEditor.zoneIds.includes(zone.id);
+                              const primary =
+                                coverageEditor.primaryZoneIds.includes(
+                                  zone.id,
+                                );
+
+                              return (
+                                <div
+                                  key={zone.id}
+                                  className="rounded-lg bg-white px-2.5 py-2 text-[11px]"
+                                >
+                                  <label className="flex items-center gap-2 font-semibold">
+                                    <input
+                                      type="checkbox"
+                                      checked={selected}
+                                      onChange={() =>
+                                        toggleCoverageZone(zone.id)
+                                      }
+                                      className="accent-[var(--brand)]"
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">
+                                      {zone.name}
+                                    </span>
+                                  </label>
+                                  {selected ? (
+                                    <div className="mt-1.5 flex items-center justify-between gap-2 pl-5">
+                                      <span
+                                        className={cn(
+                                          "truncate text-[9px] font-semibold",
+                                          primary
+                                            ? "text-emerald-700"
+                                            : "text-[var(--ink-muted)]",
+                                        )}
+                                      >
+                                        {primary
+                                          ? "Owns every call in this zone"
+                                          : zone.owner
+                                            ? `Backup · owner is ${zone.owner.inspectorName}`
+                                            : "Zone currently unstaffed"}
+                                      </span>
+                                      {!primary ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            makePrimaryZoneOwner(zone.id)
+                                          }
+                                          className="shrink-0 text-[9px] font-bold text-[var(--brand)]"
+                                        >
+                                          Make owner
+                                        </button>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {coverageEditor.zoneIds.length === 0 ? (
+                            <p className="mt-2 text-[10px] leading-4 text-amber-800">
+                              No zones selected: this inspector will own no
+                              calls and receive no planner recommendations.
+                            </p>
+                          ) : null}
+                          {coverageError ? (
+                            <p className="mt-2 text-[10px] leading-4 text-red-700">
+                              {coverageError}
+                            </p>
+                          ) : null}
+                          <div className="mt-2 grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCoverageEditor(null);
+                                setCoverageError(null);
+                              }}
+                              disabled={coveragePending}
+                              className="h-8 rounded-lg border border-[var(--line)] bg-white text-[10px] font-bold disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void saveInspectorZoneCoverage()
+                              }
+                              disabled={coveragePending}
+                              className="inline-flex h-8 items-center justify-center rounded-lg bg-[var(--charcoal)] text-[10px] font-bold text-white disabled:opacity-50"
+                            >
+                              {coveragePending ? (
+                                <LoaderCircle className="size-3 animate-spin" />
+                              ) : (
+                                "Save zones"
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      ) : inspector.zoneNames.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {inspector.zoneIds.map((zoneId, index) => {
+                            const primary =
+                              inspector.primaryZoneIds.includes(zoneId);
+
+                            return (
+                              <span
+                                key={zoneId}
+                                className={cn(
+                                  "rounded-md bg-white px-2 py-1 text-[10px] font-semibold",
+                                  primary
+                                    ? "text-emerald-700"
+                                    : "text-slate-600",
+                                )}
+                              >
+                                {inspector.zoneNames[index]}
+                                {primary ? " · owner" : " · backup"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-[10px] font-semibold text-amber-700">
+                          No zone coverage
+                        </p>
+                      )}
+                    </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
         </section>
 
         <section className="surface-card mt-5 overflow-hidden">
@@ -1287,12 +1864,12 @@ export function DashboardShell({
                 <option value="no">No active leak</option>
               </SelectFilter>
               <SelectFilter
-                label="Assigned inspector"
+                label="Zone owner"
                 value={filters.inspector}
                 onChange={(value) => updateFilter("inspector", value)}
               >
                 <option value="all">All inspectors</option>
-                {initialData.inspectors.map((inspector) => (
+                {inspectors.map((inspector) => (
                   <option key={inspector.id} value={inspector.id}>
                     {inspector.fullName}
                   </option>
@@ -1337,7 +1914,7 @@ export function DashboardShell({
                     "Claim stage",
                     "Availability",
                     "Status",
-                    "Inspector",
+                    "Zone owner",
                     "Scheduled",
                   ].map((heading) => (
                     <th key={heading} className="px-4 py-3 font-bold">
@@ -1400,22 +1977,22 @@ export function DashboardShell({
                       <StageBadge stage={request.stage} />
                     </td>
                     <td className="px-4 py-3.5">
-                      {request.assignment ? (
+                      {request.owner ? (
                         <span className="flex items-center gap-2 whitespace-nowrap">
                           <span
                             className="grid size-6 place-items-center rounded-full text-[9px] font-bold text-white"
                             style={{
                               backgroundColor:
-                                request.assignment.inspectorColor,
+                                request.owner.inspectorColor,
                             }}
                           >
-                            {request.assignment.inspectorInitials}
+                            {request.owner.inspectorInitials}
                           </span>
-                          {request.assignment.inspectorName}
+                          {request.owner.inspectorName}
                         </span>
                       ) : (
-                        <span className="text-[var(--ink-muted)]">
-                          Unassigned
+                        <span className="font-semibold text-amber-700">
+                          Zone unstaffed
                         </span>
                       )}
                     </td>
@@ -1470,7 +2047,7 @@ export function DashboardShell({
         <RequestPlanPanel
           plan={plan}
           timeZone={initialData.stormEvent.timezone}
-          inspectors={initialData.inspectors}
+          inspectors={inspectors}
           onClose={() => setPlan(null)}
           onApprove={approvePlan}
           onOverride={overridePlanRecommendation}

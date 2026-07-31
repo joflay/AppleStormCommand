@@ -13,7 +13,7 @@ import { VERIFIED_ZONE_ADDRESSES } from "@/lib/seed/verified-addresses";
 export type SeedStormEvent = {
   id: string;
   name: string;
-  eventType: "hailstorm";
+  eventType: "hurricane";
   occurredOn: string;
   marketName: string;
   timezone: string;
@@ -48,6 +48,11 @@ export type SeedNeighborhoodZone = {
   vertices: Array<{ latitude: number; longitude: number }>;
   accentColor: string;
   sortOrder: number;
+};
+
+export type SeedInspectorZoneAssignment = {
+  inspectorId: string;
+  neighborhoodZoneId: string;
 };
 
 export type SeedAvailabilityWindow = {
@@ -119,6 +124,7 @@ export type SeedScenario = {
   stormEvent: SeedStormEvent;
   neighborhoodZones: SeedNeighborhoodZone[];
   inspectors: SeedInspector[];
+  inspectorZoneAssignments: SeedInspectorZoneAssignment[];
   workingWindows: SeedWorkingWindow[];
   requests: SeedRequest[];
 };
@@ -132,6 +138,20 @@ type LocalDateParts = {
 type LocalClockParts = {
   hour: number;
   minute: number;
+};
+
+type DamageProfile = {
+  description: string;
+  urgency: Urgency;
+  activeLeak: boolean;
+  missingShingles: "yes" | "no" | "unsure";
+  treeImpact: boolean;
+  temporaryProtection: "yes" | "no" | "unsure";
+  detectedIssues: readonly string[];
+  visibleExteriorDamage: readonly string[];
+  safetySignals: readonly string[];
+  urgencyReason: string;
+  needsTarpAssessment: boolean;
 };
 
 const HOMEOWNER_NAMES = [
@@ -195,6 +215,66 @@ const HOMEOWNER_NAMES = [
   "Sienna Hughes",
   "Theo Bryant",
   "Leah Sanders",
+  "Adrian Russell",
+  "Keisha Monroe",
+  "Nathaniel Ford",
+  "Marisol Vega",
+  "Bryce Chandler",
+  "Anika Desai",
+  "Jerome Wallace",
+  "Selena Park",
+  "Micah Franklin",
+  "Danielle Young",
+  "Emmett Rhodes",
+  "Lucia Navarro",
+  "Terrence Boyd",
+  "Kelsey Hart",
+  "Amir Hassan",
+  "Wendy Castillo",
+  "Derek Lin",
+  "Yolanda Miles",
+  "Parker Ellis",
+  "Ingrid Soto",
+  "Quentin Ross",
+  "Natalia Guerra",
+  "Cedric Vaughn",
+  "Mallory Dean",
+  "Ethan Salazar",
+  "Kiara Jameson",
+  "Logan Pierce",
+  "Ana Morales",
+  "Desmond Riley",
+  "Lillian Tran",
+  "Jared Matthews",
+  "Esmeralda Rios",
+  "Connor Briggs",
+  "Simone Douglas",
+  "Felix Romero",
+  "Brianna Cole",
+  "Nolan Chambers",
+  "Valeria Santos",
+  "Marcus Holloway",
+  "Jocelyn Wu",
+  "Tristan Webb",
+  "Carolina Fuentes",
+  "Damon Lowe",
+  "Helena Cross",
+  "Sebastian Mora",
+  "Arielle Banks",
+  "Mateo Silva",
+  "Nadia Pearson",
+  "Elias Ramsey",
+  "Vivian Ho",
+  "Bryan Mendez",
+  "Renata Campos",
+  "Troy McKinney",
+  "Leila Farah",
+  "Cody Brennan",
+  "Miriam Solis",
+  "Jamal Winters",
+  "Phoebe Lam",
+  "Ruben Acosta",
+  "Alana Shepard",
 ] as const;
 
 const INSURANCE_CARRIERS = [
@@ -208,25 +288,513 @@ const INSURANCE_CARRIERS = [
   "",
 ] as const;
 
-const DESCRIPTION_TEMPLATES = [
-  "Several shingles are missing over the rear slope and granules are collecting near the downspout.",
-  "Water is staining the upstairs ceiling after the storm, with a slow drip near the window.",
-  "A large branch struck the roof edge and the gutter is pulling away from the fascia.",
-  "Hail dents are visible on the metal vents from the ground. No interior water has been seen.",
-  "The commercial roof has standing water near two drains and a tenant reported a ceiling stain.",
-  "Wind lifted shingles above the garage. Temporary protection has not been installed.",
-  "The fence is damaged and a few shingles may be loose, but the house is dry inside.",
-  "A ceiling section is visibly sagging and water is close to a light fixture.",
-  "The roof surface cannot be seen safely, but attic insulation feels damp near the front room.",
-  "A tree limb punctured the patio cover and may have reached the adjoining roof slope.",
-] as const;
+const DAMAGE_PROFILES = [
+  {
+    description:
+      "High hurricane winds tore many shingles from the rear roof slope. The attic is exposed and rain is entering an upstairs room.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Widespread blown-off shingles",
+      "Exposed roof underlayment",
+      "Active interior water intrusion",
+    ],
+    visibleExteriorDamage: [
+      "Large bare area on the rear roof slope",
+      "Shingles scattered across the yard",
+    ],
+    safetySignals: [],
+    urgencyReason:
+      "An exposed roof and active rain entry can rapidly increase interior damage.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "The caller reports critical roof damage: a section of decking lifted during the hurricane and the ceiling below is sagging.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Critical roof-deck uplift",
+      "Sagging interior ceiling",
+      "Active water intrusion",
+    ],
+    visibleExteriorDamage: ["Lifted roof-deck section", "Open roof covering"],
+    safetySignals: ["Potential roof-deck instability visible from the ground"],
+    urgencyReason:
+      "Critical roof damage and ceiling movement require a prompt contractor safety assessment.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Two front windows shattered under wind-borne debris. Wind-driven rain entered the rooms and damaged flooring and drywall.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Broken exterior windows",
+      "Wind-driven rain intrusion",
+      "Interior water damage",
+    ],
+    visibleExteriorDamage: ["Two shattered front windows"],
+    safetySignals: ["Broken glass around exterior openings"],
+    urgencyReason:
+      "Open window areas are allowing continued weather exposure and contain broken glass.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "The backyard privacy fence was wiped out by hurricane-force winds. The roof looks intact and no interior water has been reported.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Wiped-out privacy fence"],
+    visibleExteriorDamage: ["Multiple fence sections flattened"],
+    safetySignals: [],
+    urgencyReason:
+      "The property is exposed, but no active roof leak or structural impact was reported.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "Several fence pickets and the gate latch are slightly broken after the high winds. The fence is still standing and the building is dry.",
+    urgency: "low",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Minor fence damage"],
+    visibleExteriorDamage: ["Several broken fence pickets", "Bent gate latch"],
+    safetySignals: [],
+    urgencyReason:
+      "Damage appears limited to a few fence components with no active water entry.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A mature tree came down across the roof during the hurricane. Limbs are resting on the ridge and water is entering near the impact.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Downed tree on roof",
+      "Suspected structural impact",
+      "Active roof leak",
+    ],
+    visibleExteriorDamage: ["Tree resting across roof ridge"],
+    safetySignals: ["Unstable tree load remains on the structure"],
+    urgencyReason:
+      "A downed tree is loading the roof and water is entering at the impact area.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Rain is dripping through the upper bedroom ceiling after shingles blew off above that room. No temporary covering is installed.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Blown-off shingles", "Active bedroom roof leak"],
+    visibleExteriorDamage: ["Missing shingle field above upper bedroom"],
+    safetySignals: [],
+    urgencyReason:
+      "The active roof leak can continue damaging the ceiling and room contents.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Wind-driven rain caused widespread water damage across ceilings and walls in several rooms. Brown staining is still spreading.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: false,
+    temporaryProtection: "unsure",
+    detectedIssues: [
+      "Widespread interior water damage",
+      "Continuing moisture migration",
+    ],
+    visibleExteriorDamage: [],
+    safetySignals: [],
+    urgencyReason:
+      "Water damage spans several rooms and may continue to spread from concealed roof openings.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Ridge and hip shingles were blown into the yard by high winds. No interior leak has been observed yet.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Blown-off ridge and hip shingles"],
+    visibleExteriorDamage: ["Exposed ridge areas", "Shingles in yard"],
+    safetySignals: [],
+    urgencyReason:
+      "Visible roof-covering loss warrants inspection before the next rainfall.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "A large portion of the roof covering peeled back in the hurricane, exposing decking. The caller still needs to provide an inspection window.",
+    urgency: "high",
+    activeLeak: false,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Critical peeled-back roof covering", "Exposed decking"],
+    visibleExteriorDamage: ["Large peeled roof section"],
+    safetySignals: ["Exposed roof deck may have wind-uplift damage"],
+    urgencyReason:
+      "A large exposed roof section is vulnerable to immediate additional weather damage.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Several side windows were shattered by hurricane debris. Rain entered the building and the openings remain uncovered.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Multiple broken windows",
+      "Rain intrusion through open window areas",
+    ],
+    visibleExteriorDamage: ["Shattered side windows"],
+    safetySignals: ["Broken glass around exterior openings"],
+    urgencyReason:
+      "Multiple uncovered window openings are allowing ongoing exposure.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "The entire side fence was flattened by the high winds. Roofing and interior areas appear unaffected.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Flattened side fence"],
+    visibleExteriorDamage: ["Full fence run lying on the ground"],
+    safetySignals: [],
+    urgencyReason:
+      "The fence needs documentation and repair planning, but the building remains weather-tight.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "The backyard gate is bent and two fence panels are slightly broken. No roof or window damage was noticed.",
+    urgency: "low",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Slightly broken fence panels", "Bent gate"],
+    visibleExteriorDamage: ["Two damaged fence panels"],
+    safetySignals: [],
+    urgencyReason:
+      "The reported damage is minor and limited to the fence and gate.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A heavy limb punctured the roof near the rear eave. The limb is still lodged in place and water is leaking below it.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Tree limb puncture",
+      "Active roof leak",
+      "Damaged rear eave",
+    ],
+    visibleExteriorDamage: ["Limb lodged through rear roof slope"],
+    safetySignals: ["Lodged limb may shift during inspection"],
+    urgencyReason:
+      "The lodged limb has opened the roof and remains an unstable load.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Wind-driven rain entered through the roof and soaked attic insulation. Water staining is now visible on the ceiling below.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Wet attic insulation",
+      "Ceiling water staining",
+      "Suspected roof opening",
+    ],
+    visibleExteriorDamage: [],
+    safetySignals: [],
+    urgencyReason:
+      "Wet insulation and ceiling staining indicate significant concealed water entry.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "High winds tore away soffit and fascia and lifted shingle tabs along one roof edge. The interior remains dry.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Torn soffit and fascia", "Lifted roof-edge shingles"],
+    visibleExteriorDamage: ["Missing soffit panels", "Loose fascia"],
+    safetySignals: [],
+    urgencyReason:
+      "Roof-edge components and shingles need timely inspection before more weather arrives.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A roof section over the living area partially detached in the hurricane. Decking and framing are visible from the ground.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Partially detached roof section",
+      "Exposed decking and framing",
+      "Critical roof damage",
+    ],
+    visibleExteriorDamage: ["Open roof section over living area"],
+    safetySignals: ["Potential structural instability at detached roof section"],
+    urgencyReason:
+      "Critical structural roof damage has left the living area exposed.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "One large window is cracked across the pane but remains in the frame. No rain entered and the roof appears intact.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Cracked exterior window"],
+    visibleExteriorDamage: ["Large crack across intact window pane"],
+    safetySignals: [],
+    urgencyReason:
+      "The cracked window is still closed but should be documented and stabilized.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "One fence panel is leaning and a few boards are slightly broken. The caller still needs to provide a usable inspection window.",
+    urgency: "low",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Minor leaning fence panel"],
+    visibleExteriorDamage: ["Leaning panel with several broken boards"],
+    safetySignals: [],
+    urgencyReason:
+      "Damage appears minor and no building impact or water intrusion was reported.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A roof leak is dripping near a ceiling light after wind lifted shingles. The circuit has been switched off at the breaker.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Active roof leak",
+      "Water near ceiling electrical fixture",
+      "Wind-lifted shingles",
+    ],
+    visibleExteriorDamage: ["Lifted shingles above affected room"],
+    safetySignals: ["Water reported near an electrical fixture"],
+    urgencyReason:
+      "Active water near an electrical fixture requires contractor-led site safety review.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "A downed tree damaged the front eave and blocks the safest approach to the building. No one is beneath the tree.",
+    urgency: "high",
+    activeLeak: false,
+    missingShingles: "unsure",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: ["Downed tree", "Damaged front eave", "Blocked access"],
+    visibleExteriorDamage: ["Tree across front eave and walkway"],
+    safetySignals: ["Downed tree blocks normal building access"],
+    urgencyReason:
+      "Tree impact and blocked access require an inspector to choose a safe approach.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Shingles are scattered around the lot and several bare patches can be seen on the roof. No interior water is visible.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Scattered blown-off shingles", "Bare roof patches"],
+    visibleExteriorDamage: ["Several missing-shingle areas"],
+    safetySignals: [],
+    urgencyReason:
+      "Multiple bare roof patches should be assessed before additional rainfall.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "A skylight broke under wind-borne debris and water is entering the room below. The opening has not been covered.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Broken skylight", "Active interior water intrusion"],
+    visibleExteriorDamage: ["Open skylight glazing"],
+    safetySignals: ["Broken glazing around roof opening"],
+    urgencyReason:
+      "The broken skylight is an open path for continuing water intrusion.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Gutters and fascia were torn loose and the rear fence was wiped out. The roof surface looks intact from the ground.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Torn gutters and fascia", "Wiped-out rear fence"],
+    visibleExteriorDamage: ["Loose roof-edge metal", "Flattened rear fence"],
+    safetySignals: [],
+    urgencyReason:
+      "Multiple exterior components need inspection even though the roof appears weather-tight.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A fence cap and several pickets are slightly broken from the wind. All fence posts remain upright.",
+    urgency: "low",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Minor fence-cap and picket damage"],
+    visibleExteriorDamage: ["Several broken pickets"],
+    safetySignals: [],
+    urgencyReason:
+      "The fence remains upright and no building damage was reported.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "Wind lifted roof flashing and rain is leaking into a hallway. A ceiling stain has expanded since the storm passed.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "unsure",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Lifted roof flashing",
+      "Active hallway leak",
+      "Expanding ceiling water stain",
+    ],
+    visibleExteriorDamage: ["Loose flashing visible at roof transition"],
+    safetySignals: [],
+    urgencyReason:
+      "The active leak and expanding ceiling stain indicate continuing water entry.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "A second-story window shattered and wind-driven rain soaked the adjacent wall, carpet, and furnishings.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "no",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: [
+      "Broken second-story window",
+      "Interior water damage",
+      "Open exterior envelope",
+    ],
+    visibleExteriorDamage: ["Shattered upper-level window"],
+    safetySignals: ["Broken glass below an upper-level opening"],
+    urgencyReason:
+      "The elevated window opening remains exposed and water damage is already present.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "A small tree fell across the fence and broke several panels. The tree did not reach the building.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "no",
+    treeImpact: true,
+    temporaryProtection: "no",
+    detectedIssues: ["Downed tree on fence", "Several broken fence panels"],
+    visibleExteriorDamage: ["Tree resting across fence line"],
+    safetySignals: [],
+    urgencyReason:
+      "The fence and tree impact need documentation, but the building is unaffected.",
+    needsTarpAssessment: false,
+  },
+  {
+    description:
+      "A large roof area is exposed after hurricane winds tore off shingles and underlayment. A temporary tarp was installed but has pulled loose.",
+    urgency: "high",
+    activeLeak: true,
+    missingShingles: "yes",
+    treeImpact: false,
+    temporaryProtection: "yes",
+    detectedIssues: [
+      "Critical roof-covering loss",
+      "Failed temporary tarp",
+      "Active weather exposure",
+    ],
+    visibleExteriorDamage: ["Large exposed roof area", "Loose temporary tarp"],
+    safetySignals: ["Loose tarp material is moving in the wind"],
+    urgencyReason:
+      "A failed temporary covering has left a large roof area exposed again.",
+    needsTarpAssessment: true,
+  },
+  {
+    description:
+      "Wind-driven water left stains on an interior wall and ceiling, but there is no active drip now. The roof opening is not visible from the ground.",
+    urgency: "standard",
+    activeLeak: false,
+    missingShingles: "unsure",
+    treeImpact: false,
+    temporaryProtection: "no",
+    detectedIssues: ["Interior water staining", "Suspected wind-driven rain entry"],
+    visibleExteriorDamage: [],
+    safetySignals: [],
+    urgencyReason:
+      "Water staining warrants a professional inspection even though active dripping has stopped.",
+    needsTarpAssessment: false,
+  },
+] as const satisfies readonly DamageProfile[];
 
-const SAFETY_SIGNAL_INDEXES = new Set([7, 22, 41, 55]);
-const INCOMPLETE_INDEXES = new Set([9, 13, 26, 37, 40, 43]);
-const TREE_IMPACT_INDEXES = new Set([2, 9, 18, 22, 31, 41, 47, 55]);
-const ACTIVE_LEAK_INDEXES = new Set([
-  0, 1, 4, 7, 8, 12, 16, 20, 22, 25, 29, 33, 38, 41, 44, 49, 53, 55, 58,
-]);
+const INCOMPLETE_ZONE_CALL_INDEXES = new Set([9, 18]);
 
 function stableUuid(label: string): string {
   const hash = createHash("sha256").update(label).digest("hex");
@@ -351,33 +919,23 @@ function inspectionMinutesForPropertyType(
   return 55;
 }
 
-function urgencyFor(index: number): Urgency {
-  if (index === 0 || ACTIVE_LEAK_INDEXES.has(index) || index % 7 === 0) {
-    return "high";
-  }
-  if (index % 10 === 6) {
-    return "low";
-  }
-  return "standard";
-}
-
-function stageFor(index: number): RequestStage {
-  if (INCOMPLETE_INDEXES.has(index)) {
+function stageFor(zoneCallIndex: number): RequestStage {
+  if (INCOMPLETE_ZONE_CALL_INDEXES.has(zoneCallIndex)) {
     return "additional_information_needed";
   }
-  if (index < 39) {
+  if (zoneCallIndex < 21) {
     return "intake_received";
   }
-  if (index < 49) {
+  if (zoneCallIndex < 25) {
     return "inspection_scheduled";
   }
-  if (index < 54) {
+  if (zoneCallIndex < 27) {
     return "inspection_completed";
   }
-  if (index < 57) {
+  if (zoneCallIndex === 27) {
     return "adjuster_coordination";
   }
-  if (index < 59) {
+  if (zoneCallIndex === 28) {
     return "scope_or_coverage_pending";
   }
   return "completed";
@@ -397,17 +955,17 @@ function claimStatusFor(index: number): ClaimStatus {
 
 function availabilityFor(
   requestId: string,
-  index: number,
+  zoneCallIndex: number,
   today: LocalDateParts,
   referenceTime: Date,
 ): SeedAvailabilityWindow[] {
-  if (INCOMPLETE_INDEXES.has(index)) {
+  if (INCOMPLETE_ZONE_CALL_INDEXES.has(zoneCallIndex)) {
     return [];
   }
 
-  let dayOffset = index === 0 ? 1 : index % 3;
-  const afternoon = index === 0 || index % 4 === 0;
-  const baseStartHour = afternoon ? 12 : 8 + (index % 3);
+  let dayOffset = zoneCallIndex === 0 ? 1 : zoneCallIndex % 3;
+  const afternoon = zoneCallIndex === 0 || zoneCallIndex % 4 === 0;
+  const baseStartHour = afternoon ? 12 : 8 + (zoneCallIndex % 3);
   const durationHours = afternoon ? 5 : 4;
   let startHour = baseStartHour;
 
@@ -435,7 +993,7 @@ function availabilityFor(
         ? `Afternoon, ${startHour}:00–${endHour}:00`
         : `Morning / early afternoon, ${startHour}:00–${endHour}:00`,
     },
-    ...(index % 5 === 0 && index !== 0 && dayOffset < 2
+    ...(zoneCallIndex % 5 === 0 && zoneCallIndex !== 0 && dayOffset < 2
       ? [
           {
             id: stableUuid(`availability:${requestId}:secondary`),
@@ -456,74 +1014,54 @@ function availabilityFor(
 
 function analysisFor(
   id: string,
-  index: number,
+  zoneCallIndex: number,
   propertyType: PropertyType,
-  urgency: Urgency,
-  activeLeak: boolean,
-  treeImpact: boolean,
+  profile: DamageProfile,
 ): SeedRequest["analysis"] {
-  const incomplete = INCOMPLETE_INDEXES.has(index);
+  const incomplete = INCOMPLETE_ZONE_CALL_INDEXES.has(zoneCallIndex);
   const missingInformation = incomplete
     ? ["A usable inspection availability window"]
-    : index === 0
-      ? ["Claim number", "Safe ground-level photos, if available"]
-      : index % 9 === 0
-        ? ["Safe ground-level photos, if available"]
-        : [];
-  const detectedIssues = [
-    ...(activeLeak ? ["Reported interior water intrusion"] : []),
-    ...(treeImpact ? ["Reported tree or structural impact"] : []),
-    ...(index % 3 !== 1 ? ["Missing or displaced shingles"] : []),
-  ];
-  const safetySignals = SAFETY_SIGNAL_INDEXES.has(index)
-    ? [
-        index === 7 || index === 41
-          ? "Water reported near an electrical fixture"
-          : "Potential structural instability",
-      ]
     : [];
+  const detectedIssues = [...profile.detectedIssues];
+  const safetySignals = [...profile.safetySignals];
   const requiredCapabilities: IntakeAnalysis["requiredCapabilities"] = [
     propertyType === "commercial"
       ? "commercial_inspection"
       : propertyType === "multifamily"
         ? "multifamily_inspection"
         : "residential_inspection",
-    ...(activeLeak ? (["emergency_tarping_assessment"] as const) : []),
-    ...(index % 3 !== 0 ? (["insurance_documentation"] as const) : []),
+    ...(profile.needsTarpAssessment
+      ? (["emergency_tarping_assessment"] as const)
+      : []),
+    ...(zoneCallIndex % 3 !== 0
+      ? (["insurance_documentation"] as const)
+      : []),
   ];
 
   const recommendedNextAction: IntakeAnalysis["recommendedNextAction"] =
     incomplete
       ? "request_more_information"
-      : activeLeak
+      : profile.urgency === "high"
         ? "priority_inspection"
         : "standard_inspection";
 
   return {
     id: stableUuid(`analysis:${id}`),
     model: "synthetic-seed",
-    summary:
-      index === 0
-        ? "Homeowner reports shingles lost above the garage and active dripping through the guest-room ceiling after the storm. A claim is open, but no adjuster visit is scheduled."
-        : `${propertyType[0].toUpperCase()}${propertyType.slice(
-            1,
-          )} storm request with ${detectedIssues
-            .join(", ")
-            .toLowerCase()}. Preliminary triage requires professional review.`,
+    summary: `${propertyType[0].toUpperCase()}${propertyType.slice(
+      1,
+    )} hurricane-wind request reporting ${detectedIssues
+      .join(", ")
+      .toLowerCase()}.`,
     detectedIssues,
-    activeLeak,
-    visibleExteriorDamage:
-      index % 3 !== 1 ? ["Missing or visibly displaced shingles"] : [],
+    activeLeak: profile.activeLeak,
+    visibleExteriorDamage: [...profile.visibleExteriorDamage],
     safetySignals,
-    urgency,
+    urgency: profile.urgency,
     urgencyReasons: [
-      ...(activeLeak
-        ? ["Active interior water intrusion can cause escalating property damage"]
-        : urgency === "low"
-          ? ["No active leak or structural impact was reported"]
-          : ["Visible storm damage warrants a timely professional inspection"]),
+      profile.urgencyReason,
       ...(safetySignals.length > 0
-        ? ["Reported conditions require the contractor to assess site safety"]
+        ? ["The assigned contractor will assess site safety before inspection"]
         : []),
     ],
     recommendedNextAction,
@@ -535,11 +1073,9 @@ function analysisFor(
       (item) => `Can you provide ${item.toLowerCase()}?`,
     ),
     inspectorBrief:
-      index === 0
-        ? "Confirm the active guest-room leak, inspect the garage roof slope from safe access points, document displaced shingles, and capture claim-ready observations without making coverage statements."
-        : safetySignals.length > 0
-          ? `Review the reported ${safetySignals[0]!.toLowerCase()}, determine a safe approach before beginning the inspection, and document observations without making coverage statements.`
-        : "Verify reported conditions from safe access points, document observations, and explain that findings remain subject to professional review.",
+      safetySignals.length > 0
+        ? `Use contractor judgment to assess ${safetySignals[0]!.toLowerCase()} before proceeding, then document the reported hurricane damage without making coverage statements.`
+        : "Verify reported hurricane-wind damage from safe access points, document observations, and avoid making insurance coverage statements.",
     customerConfirmation:
       "Your storm request has been received for preliminary triage. A manager will review the information before any inspection is scheduled. This is not a diagnosis or insurance decision.",
     confidence: incomplete ? 0.72 : 0.9,
@@ -553,7 +1089,7 @@ function buildInspectors(): SeedInspector[] {
       fullName: "Jordan Lee",
       initials: "JL",
       phone: "(281) 555-0101",
-      email: "jordan.lee@example.com",
+      email: "clarkkentapple820@gmail.com",
       baseLabel: "West Pearland",
       baseLatitude: 29.5668,
       baseLongitude: -95.3821,
@@ -595,7 +1131,9 @@ function buildInspectors(): SeedInspector[] {
       capabilities: [
         "residential_inspection",
         "commercial_inspection",
+        "multifamily_inspection",
         "emergency_tarping_assessment",
+        "insurance_documentation",
       ],
       maxDailyAppointments: 5,
       accentColor: "#35775a",
@@ -633,11 +1171,78 @@ function buildNeighborhoodZones(): SeedNeighborhoodZone[] {
   }));
 }
 
+function buildInspectorZoneAssignments(
+  inspectors: SeedInspector[],
+  zones: SeedNeighborhoodZone[],
+): SeedInspectorZoneAssignment[] {
+  const inspectorByName = new Map(
+    inspectors.map((inspector) => [inspector.fullName, inspector]),
+  );
+  const zoneByName = new Map(zones.map((zone) => [zone.name, zone]));
+
+  const coveragePairs = [
+    ["Jordan Lee", "Pomona"],
+    ["Maya Rodriguez", "SouthLake"],
+    ["Devon Brooks", "Pearland Town Center"],
+    ["Avery Patel", "Southdown"],
+  ] as const;
+
+  return coveragePairs.map(([inspectorName, zoneName]) => {
+    const inspector = inspectorByName.get(inspectorName);
+    const zone = zoneByName.get(zoneName);
+
+    if (!inspector || !zone) {
+      throw new Error(
+        `Seed zone coverage references ${inspectorName} / ${zoneName}, which does not exist.`,
+      );
+    }
+
+    return {
+      inspectorId: inspector.id,
+      neighborhoodZoneId: zone.id,
+    };
+  });
+}
+
 export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
   const today = formatLocalParts(referenceTime);
   const stormDay = addLocalDays(today, -2);
-  const stormEventId = stableUuid("storm-event:pearland-hail-surge");
+  const stormEventId = stableUuid(
+    "storm-event:pearland-manvel-hurricane-wind-surge",
+  );
   const inspectors = buildInspectors();
+  const neighborhoodZones = buildNeighborhoodZones();
+  const inspectorZoneAssignments = buildInspectorZoneAssignments(
+    inspectors,
+    neighborhoodZones,
+  );
+  const inspectorById = new Map(
+    inspectors.map((inspector) => [inspector.id, inspector]),
+  );
+  const zoneById = new Map(
+    neighborhoodZones.map((zone) => [zone.id, zone]),
+  );
+  const zoneOwnerByName = new Map<string, SeedInspector>();
+
+  for (const coverage of inspectorZoneAssignments) {
+    const inspector = inspectorById.get(coverage.inspectorId);
+    const zone = zoneById.get(coverage.neighborhoodZoneId);
+
+    if (!inspector || !zone) {
+      throw new Error("Seed zone ownership references missing data.");
+    }
+
+    zoneOwnerByName.set(zone.name, inspector);
+  }
+
+  const expectedRequestCount =
+    SERVICE_AREA.neighborhoods.length * DAMAGE_PROFILES.length;
+
+  if (HOMEOWNER_NAMES.length !== expectedRequestCount) {
+    throw new Error(
+      `Hurricane seed requires ${expectedRequestCount} synthetic names; received ${HOMEOWNER_NAMES.length}.`,
+    );
+  }
   const workingWindows: SeedWorkingWindow[] = inspectors.flatMap((inspector) =>
     [0, 1, 2, 3].map((dayOffset) => {
       const date = addLocalDays(today, dayOffset);
@@ -653,38 +1258,40 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
   );
 
   const requests = HOMEOWNER_NAMES.map<SeedRequest>((fullName, index) => {
-    const id = stableUuid(`request:${index + 1}`);
-    const neighborhood =
-      SERVICE_AREA.neighborhoods[index % SERVICE_AREA.neighborhoods.length];
-    const addressIndex = Math.floor(
+    const zoneIndex = index % SERVICE_AREA.neighborhoods.length;
+    const zoneCallIndex = Math.floor(
       index / SERVICE_AREA.neighborhoods.length,
     );
+    const neighborhood = SERVICE_AREA.neighborhoods[zoneIndex];
+    const profile = DAMAGE_PROFILES[zoneCallIndex];
     const address =
-      VERIFIED_ZONE_ADDRESSES[neighborhood.name][addressIndex];
+      VERIFIED_ZONE_ADDRESSES[neighborhood.name][zoneCallIndex];
+    const inspector = zoneOwnerByName.get(neighborhood.name);
 
-    if (!address) {
+    if (!address || !profile || !inspector) {
       throw new Error(
-        `No verified seed address exists for ${neighborhood.name} at index ${addressIndex}.`,
+        `Hurricane seed data is incomplete for ${neighborhood.name} at call ${zoneCallIndex + 1}.`,
       );
     }
 
+    const id = stableUuid(
+      `hurricane-request:${neighborhood.name}:${zoneCallIndex + 1}`,
+    );
     const propertyType: PropertyType = address.propertyType;
-    const urgency = urgencyFor(index);
-    const stage = stageFor(index);
-    const activeLeak = ACTIVE_LEAK_INDEXES.has(index);
-    const treeImpact = TREE_IMPACT_INDEXES.has(index);
+    const stage = stageFor(zoneCallIndex);
     const claimStatus = index === 0 ? "opened" : claimStatusFor(index);
     const carrier =
       index === 0
         ? "State Farm"
         : INSURANCE_CARRIERS[index % INSURANCE_CARRIERS.length];
-    const incomplete = INCOMPLETE_INDEXES.has(index);
+    const incomplete =
+      INCOMPLETE_ZONE_CALL_INDEXES.has(zoneCallIndex);
     const createdAt = new Date(
       referenceTime.getTime() - ((index * 47 + 18) % (48 * 60)) * 60_000,
     );
     const availabilityWindows = availabilityFor(
       id,
-      index,
+      zoneCallIndex,
       today,
       referenceTime,
     );
@@ -694,12 +1301,15 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
       stage === "adjuster_coordination" ||
       stage === "scope_or_coverage_pending" ||
       stage === "completed";
-    const inspector = inspectors[index % inspectors.length];
+    const assignmentPosition = Math.max(0, zoneCallIndex - 21);
     const assignmentDay =
       stage === "inspection_scheduled"
-        ? addLocalDays(today, index % 2)
-        : addLocalDays(today, -1 - (index % 2));
-    const assignmentStartHour = 9 + (index % 5);
+        ? addLocalDays(today, Math.floor(assignmentPosition / 2))
+        : addLocalDays(
+            today,
+            -1 - Math.floor(Math.max(0, zoneCallIndex - 25) / 2),
+          );
+    const assignmentStartHour = 9 + (assignmentPosition % 2) * 3;
     const estimatedMinutes =
       inspectionMinutesForPropertyType(propertyType);
     const assignment: SeedAssignment | null = assignmentEligible
@@ -730,23 +1340,17 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
           },
         ]
       : availabilityWindows;
-    const description =
-      index === 0
-        ? "We lost shingles above the garage and water is dripping through the guest-room ceiling. I opened a claim with State Farm, but the adjuster has not contacted me. I am available tomorrow afternoon."
-        : DESCRIPTION_TEMPLATES[index % DESCRIPTION_TEMPLATES.length];
     const priorityScore =
-      urgency === "high"
-        ? 820 - index
-        : urgency === "standard"
-          ? 540 - index
-          : 250 - index;
+      profile.urgency === "high"
+        ? 900 - zoneCallIndex * 3 - zoneIndex
+        : profile.urgency === "standard"
+          ? 620 - zoneCallIndex * 2 - zoneIndex
+          : 320 - zoneCallIndex - zoneIndex;
     const analysis = analysisFor(
       id,
-      index,
+      zoneCallIndex,
       propertyType,
-      urgency,
-      activeLeak,
-      treeImpact,
+      profile,
     );
 
     return {
@@ -764,21 +1368,15 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
       longitude: address.longitude,
       propertyType,
       stormDate: formatDateOnly(stormDay),
-      description,
-      activeInteriorWaterIntrusion: activeLeak
-        ? "yes"
-        : index % 6 === 2
-          ? "unsure"
-          : "no",
-      missingOrDisplacedShingles:
-        index % 3 === 1 ? "unsure" : index % 10 === 6 ? "no" : "yes",
-      treeOrStructuralImpact: treeImpact ? "yes" : "no",
-      temporaryProtectionInstalled:
-        index % 9 === 4 ? "yes" : index % 7 === 2 ? "unsure" : "no",
+      description: profile.description,
+      activeInteriorWaterIntrusion: profile.activeLeak ? "yes" : "no",
+      missingOrDisplacedShingles: profile.missingShingles,
+      treeOrStructuralImpact: profile.treeImpact ? "yes" : "no",
+      temporaryProtectionInstalled: profile.temporaryProtection,
       insuranceCarrier: carrier,
       claimStatus,
       claimNumber:
-        claimStatus === "not_opened" || index === 0
+        claimStatus === "not_opened"
           ? ""
           : `SYN-${String(74000 + index)}`,
       adjusterAppointmentAt:
@@ -811,10 +1409,24 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
           eventType: "analysis_completed",
           title: "Preliminary triage prepared",
           detail:
-            "Seeded preliminary analysis is available for manager review.",
+            "Seeded hurricane-wind analysis is available for manager review.",
           actorName: "Storm Intake",
-          metadata: { source: "seeded", urgency },
+          metadata: { source: "seeded", urgency: profile.urgency },
           occurredAt: new Date(createdAt.getTime() + 2 * 60_000),
+        },
+        {
+          id: stableUuid(`activity:${id}:zone-owner`),
+          eventType: "zone_owner_applied",
+          title: "Zone owner applied",
+          detail: `${inspector.fullName} automatically owns this call because they are the primary inspector for ${neighborhood.name}.`,
+          actorName: "Zone routing",
+          metadata: {
+            neighborhoodZoneId: stableUuid(
+              `neighborhood-zone:${neighborhood.name}`,
+            ),
+            ownerInspectorId: inspector.id,
+          },
+          occurredAt: new Date(createdAt.getTime() + 3 * 60_000),
         },
         ...(assignment
           ? [
@@ -842,16 +1454,17 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
   return {
     stormEvent: {
       id: stormEventId,
-      name: "Pearland–Manvel Hail Surge",
-      eventType: "hailstorm",
+      name: "Pearland–Manvel Hurricane Wind Surge",
+      eventType: "hurricane",
       occurredOn: formatDateOnly(stormDay),
       marketName: SERVICE_AREA.name,
       timezone: SERVICE_AREA.timezone,
       centerLatitude: SERVICE_AREA.map.center.latitude,
       centerLongitude: SERVICE_AREA.map.center.longitude,
     },
-    neighborhoodZones: buildNeighborhoodZones(),
+    neighborhoodZones,
     inspectors,
+    inspectorZoneAssignments,
     workingWindows,
     requests,
   };

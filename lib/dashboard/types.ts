@@ -26,6 +26,13 @@ export type DashboardAssignment = {
   explanation: string;
 };
 
+export type DashboardZoneOwner = {
+  inspectorId: string;
+  inspectorName: string;
+  inspectorInitials: string;
+  inspectorColor: string;
+};
+
 export type DashboardActivity = {
   id: string;
   eventType: string;
@@ -80,6 +87,7 @@ export type DashboardRequest = {
   };
   photos: DashboardPhoto[];
   availabilityWindows: DashboardAvailability[];
+  owner: DashboardZoneOwner | null;
   assignment: DashboardAssignment | null;
   activity: DashboardActivity[];
 };
@@ -88,11 +96,21 @@ export type DashboardInspector = {
   id: string;
   fullName: string;
   initials: string;
+  email: string;
   baseLabel: string;
+  zoneIds: string[];
+  zoneNames: string[];
+  primaryZoneIds: string[];
+  primaryZoneNames: string[];
   capabilities: string[];
   maxDailyAppointments: number;
   accentColor: string;
   scheduledToday: number;
+  upcomingScheduled: number;
+  nextItineraryServiceDate: string | null;
+  nextItineraryStopCount: number;
+  ownedOpenCalls: number;
+  ownedAwaitingSchedule: number;
 };
 
 export type DashboardNeighborhoodZone = {
@@ -101,6 +119,8 @@ export type DashboardNeighborhoodZone = {
   vertices: NeighborhoodZoneVertex[];
   accentColor: string;
   updatedAt: string;
+  owner: DashboardZoneOwner | null;
+  coverageCount: number;
 };
 
 export type DashboardMetrics = {
@@ -112,6 +132,7 @@ export type DashboardMetrics = {
   scheduledToday: number;
   averageProjectedResponseHours: number;
   inspectorUtilizationPercent: number;
+  unstaffedZones: number;
 };
 
 export type DashboardData = {

@@ -16,6 +16,7 @@ export type SchedulingAppointment = {
 export type SchedulingInspector = {
   id: string;
   fullName: string;
+  assignedZoneIds: string[];
   baseLatitude: number;
   baseLongitude: number;
   capabilities: string[];
@@ -28,6 +29,9 @@ export type SchedulingRequest = {
   id: string;
   confirmationNumber: string;
   fullName: string;
+  neighborhood: string;
+  neighborhoodZoneId: string;
+  ownerInspectorId: string | null;
   urgency: Urgency;
   priorityScore: number;
   createdAt: Date;

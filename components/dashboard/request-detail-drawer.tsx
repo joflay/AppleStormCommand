@@ -367,7 +367,10 @@ export function RequestDetailDrawer({
             </p>
           </DetailSection>
 
-          <DetailSection icon={CalendarClock} title="Availability & assignment">
+          <DetailSection
+            icon={CalendarClock}
+            title="Availability, zone owner & appointment"
+          >
             <div className="space-y-2">
               {request.availabilityWindows.length > 0 ? (
                 request.availabilityWindows.map((window) => (
@@ -395,6 +398,40 @@ export function RequestDetailDrawer({
                 </div>
               )}
             </div>
+            {request.owner ? (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="grid size-9 place-items-center rounded-full text-xs font-bold text-white"
+                    style={{ background: request.owner.inspectorColor }}
+                  >
+                    {request.owner.inspectorInitials}
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-emerald-950">
+                      {request.owner.inspectorName}
+                    </p>
+                    <p className="mt-0.5 text-xs text-emerald-800">
+                      Primary owner for {request.neighborhood}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-emerald-900/80">
+                  This call is automatically owned through its neighborhood
+                  zone. Appointment approval is a separate manager decision.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm font-semibold text-amber-950">
+                  {request.neighborhood} is unstaffed
+                </p>
+                <p className="mt-1 text-xs leading-5 text-amber-900/80">
+                  Assign a primary inspector to the zone; this call will
+                  inherit that owner automatically.
+                </p>
+              </div>
+            )}
             {request.assignment && (
               <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
                 <div className="flex items-center gap-3">
@@ -409,6 +446,7 @@ export function RequestDetailDrawer({
                       {request.assignment.inspectorName}
                     </p>
                     <p className="mt-0.5 text-xs text-blue-800">
+                      Approved appointment ·{" "}
                       {formatDateTime(request.assignment.startAt, timeZone)}
                     </p>
                   </div>

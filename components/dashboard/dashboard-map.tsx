@@ -9,7 +9,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Marker as LeafletMarker } from "leaflet";
+import type {
+  Map as LeafletMap,
+  Marker as LeafletMarker,
+} from "leaflet";
 
 import type {
   DashboardNeighborhoodZone,
@@ -17,6 +20,10 @@ import type {
 } from "@/lib/dashboard/types";
 import { coordinateIsInsidePolygon } from "@/lib/domain/neighborhood-zone-geometry";
 import { PEARLAND_SERVICE_AREA } from "@/lib/domain/service-area";
+
+const OPENSTREETMAP_TILE_URL =
+  process.env.NEXT_PUBLIC_OPENSTREETMAP_TILE_URL ??
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function markerColor(request: DashboardRequest): string {
   if (["inspection_completed", "completed"].includes(request.stage)) {
@@ -79,6 +86,11 @@ export function DashboardMap({
   const [newZoneName, setNewZoneName] = useState("");
   const [creationVertexCount, setCreationVertexCount] = useState(0);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [mapStatus, setMapStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [mapRetryKey, setMapRetryKey] = useState(0);
   const editingZone =
     zones.find(({ id }) => id === editingZoneId) ?? null;
 
@@ -90,13 +102,19 @@ export function DashboardMap({
     let disposed = false;
     let cleanup: (() => void) | undefined;
     let registeredUndo: (() => void) | null = null;
+    let mapInstance: LeafletMap | null = null;
+    let tileTimeoutId: number | undefined;
 
-    void import("leaflet").then((leafletModule) => {
-      if (disposed || !containerRef.current) {
-        return;
-      }
+    setMapStatus("loading");
+    setMapError(null);
 
-      const L = leafletModule.default;
+    void import("leaflet")
+      .then((leafletModule) => {
+        if (disposed || !containerRef.current) {
+          return;
+        }
+
+        const L = leafletModule.default ?? leafletModule;
       const savedView = viewRef.current;
       const map = L.map(containerRef.current, {
         zoomControl: false,
@@ -108,13 +126,48 @@ export function DashboardMap({
           : center,
         savedView?.zoom ?? 12,
       );
+      mapInstance = map;
 
       L.control.zoom({ position: "bottomright" }).addTo(map);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const tileLayer = L.tileLayer(OPENSTREETMAP_TILE_URL, {
         attribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
-      }).addTo(map);
+      });
+      let failedTileCount = 0;
+      let receivedTile = false;
+      const markTileReady = () => {
+        if (disposed || receivedTile) {
+          return;
+        }
+        receivedTile = true;
+        setMapStatus("ready");
+        setMapError(null);
+      };
+      const markTileError = () => {
+        if (disposed || receivedTile) {
+          return;
+        }
+        failedTileCount += 1;
+        if (failedTileCount >= 3) {
+          setMapStatus("error");
+          setMapError(
+            "Live OpenStreetMap tiles could not be loaded. Check this browser's network or content-blocking settings, then retry.",
+          );
+        }
+      };
+
+      tileLayer.on("tileload", markTileReady);
+      tileLayer.on("tileerror", markTileError);
+      tileLayer.addTo(map);
+      tileTimeoutId = window.setTimeout(() => {
+        if (!disposed && !receivedTile) {
+          setMapStatus("error");
+          setMapError(
+            "Live OpenStreetMap tiles did not respond. Check the network connection, then retry.",
+          );
+        }
+      }, 12_000);
 
       const bounds = L.latLngBounds([]);
 
@@ -140,8 +193,13 @@ export function DashboardMap({
         const urgentCount = visibleRequests.filter(
           (request) => request.analysis.urgency === "high",
         ).length;
+        const ownershipLabel = zone.owner
+          ? `Owner: ${zone.owner.inspectorName}`
+          : "Unstaffed";
         const zoneColor =
-          urgentCount > 0 || isEditing
+          !zone.owner
+            ? "#d89b3c"
+            : urgentCount > 0 || isEditing
             ? zone.accentColor
             : "#626862";
         const polygon = L.polygon(latLngs, {
@@ -156,7 +214,7 @@ export function DashboardMap({
         }).addTo(map);
 
         polygon.bindTooltip(
-          `${zone.name} · ${visibleRequests.length} visible`,
+          `${zone.name} · ${ownershipLabel} · ${visibleRequests.length} visible`,
           {
             permanent: true,
             direction: "center",
@@ -168,7 +226,7 @@ export function DashboardMap({
             coordinateIsInsidePolygon(request, nextVertices),
           ).length;
           polygon.setTooltipContent(
-            `${zone.name} · ${visibleCount} visible`,
+            `${zone.name} · ${ownershipLabel} · ${visibleCount} visible`,
           );
         };
 
@@ -319,8 +377,8 @@ export function DashboardMap({
         const icon = L.divIcon({
           className: "asc-map-marker-shell",
           html: `<span class="asc-map-marker${selected ? " is-selected" : ""}" style="--marker-color:${color}"><span></span></span>`,
-          iconSize: selected ? [34, 34] : [28, 28],
-          iconAnchor: selected ? [17, 17] : [14, 14],
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
         });
         const marker = L.marker(
           [request.latitude, request.longitude],
@@ -494,6 +552,9 @@ export function DashboardMap({
       map.on("moveend zoomend", rememberView);
       window.setTimeout(() => map.invalidateSize(), 0);
       cleanup = () => {
+        if (tileTimeoutId !== undefined) {
+          window.clearTimeout(tileTimeoutId);
+        }
         rememberView();
         map.getContainer().classList.remove("asc-zone-drawing");
         if (undoCreationVertexRef.current === registeredUndo) {
@@ -501,10 +562,24 @@ export function DashboardMap({
         }
         map.remove();
       };
-    });
+      })
+      .catch((error: unknown) => {
+        console.error("Unable to initialize the dashboard map", error);
+        mapInstance?.remove();
+        mapInstance = null;
+        if (!disposed) {
+          setMapStatus("error");
+          setMapError(
+            "The interactive map could not start. Retry the map or reload the dashboard.",
+          );
+        }
+      });
 
     return () => {
       disposed = true;
+      if (tileTimeoutId !== undefined) {
+        window.clearTimeout(tileTimeoutId);
+      }
       cleanup?.();
     };
   }, [
@@ -512,6 +587,7 @@ export function DashboardMap({
     creatingZone,
     editingZoneId,
     onSelectRequest,
+    mapRetryKey,
     requests,
     selectedRequestId,
     zones,
@@ -615,6 +691,32 @@ export function DashboardMap({
         className="h-full w-full"
         aria-label="Map of synthetic storm requests and editable neighborhood focus zones in Pearland and Manvel, Texas"
       />
+      {mapStatus === "loading" ? (
+        <div className="pointer-events-none absolute inset-0 z-[650] grid place-items-center bg-white/55 backdrop-blur-[1px]">
+          <span className="inline-flex items-center gap-2 rounded-xl border border-white bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg">
+            <LoaderCircle className="size-4 animate-spin text-[var(--brand)]" />
+            Loading live OpenStreetMap…
+          </span>
+        </div>
+      ) : null}
+      {mapStatus === "error" ? (
+        <div className="absolute inset-x-3 top-3 z-[760] rounded-xl border border-amber-200 bg-white/96 p-3 shadow-xl backdrop-blur">
+          <p className="text-xs font-bold text-amber-950">
+            Live map unavailable
+          </p>
+          <p className="mt-1 text-[11px] leading-4 text-amber-900">
+            {mapError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setMapRetryKey((current) => current + 1)}
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--charcoal)] px-3 text-[11px] font-bold text-white"
+          >
+            <Undo2 className="size-3" />
+            Retry live map
+          </button>
+        </div>
+      ) : null}
       <div className="pointer-events-none absolute left-3 top-3 z-[700] max-w-[330px]">
         {editingZone ? (
           <div className="pointer-events-auto rounded-xl border border-red-200 bg-white/96 p-3 shadow-xl backdrop-blur">

@@ -60,6 +60,8 @@ async function approveRecommendationRow(
   const requestResult = await client.query<{
     essential_information_complete: boolean;
     stage: string;
+    neighborhood: string;
+    neighborhood_zone_id: string;
     required_capabilities: string[];
     timezone: string;
   }>(
@@ -67,6 +69,8 @@ async function approveRecommendationRow(
       SELECT
         request.essential_information_complete,
         request.stage,
+        request.neighborhood,
+        zone.id AS neighborhood_zone_id,
         analysis.required_capabilities,
         event.timezone
       FROM ${schema}.storm_requests AS request
@@ -75,8 +79,13 @@ async function approveRecommendationRow(
        AND analysis.is_current = true
       INNER JOIN ${schema}.storm_events AS event
         ON event.id = request.storm_event_id
+      INNER JOIN ${schema}.neighborhood_zones AS zone
+        ON zone.storm_event_id = request.storm_event_id
+       AND zone.name = request.neighborhood
+       AND zone.active = true
       WHERE request.id = $1
       FOR UPDATE OF request
+      FOR SHARE OF event, zone
     `,
     [recommendation.request_id],
   );
@@ -113,6 +122,27 @@ async function approveRecommendationRow(
 
   if (!inspector) {
     throw new Error("The selected inspector is no longer active.");
+  }
+
+  const coverageResult = await client.query<{ eligible: boolean }>(
+    `
+      SELECT EXISTS (
+        SELECT 1
+        FROM ${schema}.inspector_zone_assignments
+        WHERE inspector_id = $1
+          AND neighborhood_zone_id = $2
+      ) AS eligible
+    `,
+    [
+      recommendation.selected_inspector_id,
+      request.neighborhood_zone_id,
+    ],
+  );
+
+  if (!coverageResult.rows[0]?.eligible) {
+    throw new Error(
+      `The selected inspector is no longer assigned to the ${request.neighborhood} zone.`,
+    );
   }
 
   const availableCapabilities = new Set(

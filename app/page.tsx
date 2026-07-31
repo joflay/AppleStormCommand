@@ -100,8 +100,8 @@ export default function HomePage() {
                 </div>
                 <div className="mt-8 grid grid-cols-3 gap-3">
                   {[
-                    ["60", "Requests"],
-                    ["19", "Active leaks"],
+                    ["120", "Requests"],
+                    ["68", "High priority"],
                     ["4", "Inspectors"],
                   ].map(([value, label]) => (
                     <div
@@ -118,7 +118,9 @@ export default function HomePage() {
                     <span className="font-medium text-white/70">
                       Queue readiness
                     </span>
-                    <span className="numeric text-white/45">48 / 60 eligible</span>
+                    <span className="numeric text-white/45">
+                      112 / 120 eligible
+                    </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-white/8">
                     <div className="h-full w-4/5 rounded-full bg-[var(--brand)]" />

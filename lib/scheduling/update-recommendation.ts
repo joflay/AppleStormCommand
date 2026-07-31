@@ -16,6 +16,8 @@ type RecommendationContextRow = {
   explanation: string;
   latitude: number;
   longitude: number;
+  neighborhood: string;
+  neighborhood_zone_id: string;
   estimated_inspection_minutes: number;
   required_capabilities: string[];
   essential_information_complete: boolean;
@@ -101,6 +103,8 @@ export async function updateDraftRecommendation(input: {
           recommendation.explanation,
           request.latitude,
           request.longitude,
+          request.neighborhood,
+          zone.id AS neighborhood_zone_id,
           analysis.estimated_inspection_minutes,
           analysis.required_capabilities,
           request.essential_information_complete,
@@ -115,6 +119,10 @@ export async function updateDraftRecommendation(input: {
          AND analysis.is_current = true
         INNER JOIN ${schema}.storm_events AS event
           ON event.id = request.storm_event_id
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.storm_event_id = request.storm_event_id
+         AND zone.name = request.neighborhood
+         AND zone.active = true
         WHERE recommendation.id = $1
           AND recommendation.plan_run_id = $2
         FOR UPDATE
@@ -167,6 +175,24 @@ export async function updateDraftRecommendation(input: {
 
   if (!inspector) {
     throw new Error("The selected inspector is not active.");
+  }
+
+  const coverageResult = await client.query<{ eligible: boolean }>(
+    `
+      SELECT EXISTS (
+        SELECT 1
+        FROM ${schema}.inspector_zone_assignments
+        WHERE inspector_id = $1
+          AND neighborhood_zone_id = $2
+      ) AS eligible
+    `,
+    [inspectorId, context.neighborhood_zone_id],
+  );
+
+  if (!coverageResult.rows[0]?.eligible) {
+    throw new Error(
+      `${inspector.full_name} is not assigned to the ${context.neighborhood} zone.`,
+    );
   }
 
   const inspectorCapabilities = new Set(
@@ -311,7 +337,7 @@ export async function updateDraftRecommendation(input: {
   );
   const explanation = restore
     ? context.explanation
-    : `Manager-edited draft: ${inspector.full_name} and the selected time satisfy capability, working-hour, homeowner-availability, capacity, and buffer constraints. ${incrementalMiles.toFixed(
+    : `Manager-edited draft: ${inspector.full_name} is assigned to ${context.neighborhood}, and the selected time satisfies capability, working-hour, homeowner-availability, capacity, and buffer constraints. ${incrementalMiles.toFixed(
         1,
       )} miles from the inspector's base. Original recommendation remains available to restore. Manager approval is still required.`;
 

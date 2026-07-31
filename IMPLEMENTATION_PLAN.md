@@ -4,7 +4,7 @@
 
 Apple Storm Command will be a local-first, deterministic Next.js prototype with two connected experiences:
 
-- `/dashboard` is the primary demo surface: a storm manager command center with 60 synthetic requests, a map, an operations queue, request details, response-plan generation, approvals, overrides, impact metrics, and demo reset.
+- `/dashboard` is the primary demo surface: a storm manager command center with 120 synthetic hurricane-wind requests, a map, an operations queue, request details, response-plan generation, approvals, overrides, impact metrics, and demo reset.
 - `/request` is the homeowner intake surface: a safety-forward form, optional voice-assisted field population, preliminary structured analysis, and a confirmation result that links into the new manager record.
 - `/` is a concise case-study landing page linking the two flows.
 
@@ -27,6 +27,8 @@ flowchart LR
     SCHEDULER --> DB
     DB --> MAP[Leaflet command map]
     DB --> QUEUE[Operations queue and detail drawer]
+    DB --> ITINERARY[Approved contractor itinerary]
+    ITINERARY --> GMAIL[Gmail SMTP after manager command]
 ```
 
 ### Application stack
@@ -40,6 +42,8 @@ flowchart LR
 - OpenAI Responses API on the server with required `OPENAI_API_KEY` and `OPENAI_MODEL` configuration
 - OpenAI Realtime API over WebRTC for voice intake, using a server-created session so the standard API key never reaches the browser
 - Pure TypeScript deterministic scheduling engine
+- Nodemailer with server-only Gmail app-password authentication for explicit
+  manager-triggered contractor itinerary delivery
 
 ### PostgreSQL ownership
 
@@ -58,6 +62,7 @@ Proposed core tables:
 - `activity_events`
 - `plan_runs`
 - `plan_recommendations`
+- `itinerary_email_deliveries`
 
 Analyses and scheduler explanations will retain structured JSONB snapshots so a Loom demonstration remains internally consistent after edits.
 
@@ -70,12 +75,20 @@ The scheduling engine will be deterministic and explainable:
 3. Keep reported hazards in the contractor briefing without creating a separate
    emergency-review state or planning hold.
 4. Match property and response capabilities.
-5. Respect inspector working windows, existing assignments, daily capacity, and homeowner availability.
-6. Prefer the qualified inspector with the lowest incremental Haversine travel distance.
-7. Preserve a travel buffer between appointments.
-8. Store a reason for every recommendation and an explicit exception reason for every unassigned request.
+5. Route every call to the single primary owner of its neighborhood zone.
+   Allow multiple zones per inspector and backup inspectors per zone; give the
+   primary owner the first compatible scheduling opportunity.
+6. Respect inspector working windows, existing assignments, daily capacity, and homeowner availability.
+7. Prefer the qualified inspector with the lowest incremental Haversine travel distance.
+8. Preserve a travel buffer between appointments.
+9. Store a reason for every recommendation and an explicit exception reason for every request without a compatible appointment.
 
-Generation creates a decision-support draft only. It never assigns an inspector or contractor, creates an appointment, changes a workflow stage, or communicates a commitment to a homeowner. A manager reviews the proposed inspector, time, route order, and explanation; may change any of them; and must explicitly approve an individual recommendation or intentionally approve the full reviewed plan. Only that manager approval creates assignments and changes requests to `inspection_scheduled`.
+Zone ownership is automatic: every call inherits its zone’s primary inspector,
+and only a zone may be unstaffed. Generation creates a decision-support draft
+for appointment inspector, time, and route only. It never creates an
+appointment, changes a workflow stage, or communicates a commitment to a
+homeowner. Only manager approval creates the scheduled assignment and changes
+the request to `inspection_scheduled`.
 
 ## Delivery phases
 
@@ -85,7 +98,7 @@ Generation creates a decision-support draft only. It never assigns an inspector 
 - Add environment validation
 - Add PostgreSQL migrations, seed/reset commands, and repository boundary
 - Define shared domain and Zod schemas
-- Add exactly 60 deterministic synthetic requests across the hardcoded
+- Add exactly 120 deterministic synthetic requests across the hardcoded
   Pearland–Manvel service area, including Sarah Mitchell. Pair synthetic caller
   identities and reports with verified public street addresses inside their
   matching focus zones.
@@ -123,10 +136,9 @@ Generation creates a decision-support draft only. It never assigns an inspector 
 
 1. The application may create and truncate objects only within the isolated `apple_storm_command` PostgreSQL schema.
 2. The service area is the hardcoded Pearland–Manvel Storm Response Zone from
-   `project.md`: Pearland ZIP codes `77581` and `77584`, plus Pomona in Manvel
-   ZIP code `77578`; center `29.5636, -95.3200`; zoom `12`; timezone
-   `America/Chicago`. The initial zones are Southdown, Green Tee, Pearland Town
-   Center and Pomona.
+   `project.md`: Pearland ZIP code `77584` and Manvel ZIP code `77578`; center
+   `29.5636, -95.3200`; zoom `12`; timezone `America/Chicago`. The active
+   zones are Southdown, Pearland Town Center, Pomona and SouthLake.
 3. The application uses real current time. Seed timestamps are generated relative to the current Pearland calendar date, and the response plan spans today plus the next two Pearland calendar dates, including weekends.
 4. Inspections are preferentially scheduled before an adjuster appointment when feasible, without violating urgency, availability, or capability constraints.
 5. Every appointment includes its estimated duration plus a 20-minute travel/setup buffer. Haversine distance is a ranking signal, not a road-speed estimate.
@@ -135,6 +147,15 @@ Generation creates a decision-support draft only. It never assigns an inspector 
 8. Voice intake uses the OpenAI Realtime API over WebRTC. The standard project API key stays server-side. Raw audio is not stored; voice-derived values remain editable before submission.
 9. The OpenAI API is assumed to be properly configured and available. There is no AI fallback mode.
 10. The map uses live OpenStreetMap tiles and has no offline or styled-map fallback.
+11. Contractor itinerary email is never automatic. A manager explicitly sends
+    the next upcoming daily itinerary, and only active approved or overridden
+    assignments are included. Each send uses a unique standalone dispatch
+    identity. `clarkkentapple820@gmail.com` is assigned to Jordan Lee for the
+    live delivery demonstration.
+12. Every staffed neighborhood zone has exactly one primary inspector, and all
+    calls dynamically inherit that owner. Calls are never independently
+    unassigned; a zone with no primary inspector is represented as unstaffed.
+    Appointment creation remains subject to explicit manager approval.
 
 ## Confirmed site-safety policy
 
@@ -146,15 +167,25 @@ homeowner still receives instructions not to enter an unsafe area and to
 contact emergency services or the relevant utility for immediate danger; the
 prototype does not make those calls.
 
-## Confirmed assignment policy
+## Confirmed ownership and appointment policy
 
-The scheduling engine is advisory. “Generate Response Plan” calculates optimal inspector/time/route recommendations for manager review but does not make assignments. Editing a proposed inspector or time updates only the draft. “Approve individual” and “Approve full plan” are explicit manager decisions; only approval persists an assignment, changes the workflow stage, and makes the appointment count as scheduled.
+Call ownership is automatic and zone-derived. Each staffed neighborhood zone
+has one primary inspector; every call in that zone immediately inherits that
+owner, and changing the primary owner changes ownership for the zone’s calls.
+Backup coverage remains available for reviewed appointment overrides. “Generate
+Response Plan” calculates appointment inspector/time/route recommendations but
+does not create appointments. Only explicit approval persists the scheduled
+assignment, changes the workflow stage, and makes the appointment count as
+scheduled. Removing an inspector's zone coverage cancels only that inspector's
+not-yet-started appointments in the removed zone and returns those calls to the
+priority planner; replacements still require explicit review and approval.
 
 ## Definition of the primary demo
 
 At a standard laptop resolution, the under-three-minute path will be:
 
-1. Open `/dashboard` and show the 60-request surge, live filters, map clusters, and high-priority queue.
+1. Open `/dashboard` and show the 120-request hurricane surge, live filters,
+   map clusters, and high-priority queue.
 2. Open Sarah Mitchell and show the preliminary analysis, active leak, claim stage, and missing information.
 3. Generate the response plan and show assignment reasoning, exceptions, and simulated impact.
 4. Approve one assignment and demonstrate an override.

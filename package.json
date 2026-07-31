@@ -16,10 +16,12 @@
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/migrate.ts",
     "db:seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/seed.ts",
     "db:reset": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/reset.ts",
+    "db:sync-hurricane": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/sync-hurricane.ts",
     "db:verify": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/verify.ts",
     "db:smoke-plan": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/smoke-plan.ts",
     "db:smoke-dashboard": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/smoke-dashboard.ts",
     "db:smoke-geocoding": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/smoke-geocoding.ts",
+    "db:smoke-itinerary": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/smoke-itinerary.ts",
     "db:smoke-zones": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/db/smoke-zones.ts"
   },
   "dependencies": {
@@ -28,6 +30,7 @@
     "leaflet": "1.9.4",
     "lucide-react": "0.468.0",
     "next": "16.2.12",
+    "nodemailer": "7.0.11",
     "openai": "6.49.0",
     "pg": "8.22.0",
     "react": "19.2.8",
@@ -38,6 +41,7 @@
     "@tailwindcss/postcss": "4.3.3",
     "@types/leaflet": "1.9.21",
     "@types/node": "22.19.1",
+    "@types/nodemailer": "7.0.11",
     "@types/pg": "8.15.6",
     "@types/react": "19.2.8",
     "@types/react-dom": "19.2.3",

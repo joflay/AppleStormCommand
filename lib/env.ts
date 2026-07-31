@@ -37,6 +37,18 @@ const geocodingEnvironmentSchema = z.object({
     .default("AppleStormCommand/0.1 (storm intake address verification)"),
 });
 
+const gmailEnvironmentSchema = z.object({
+  gmail_user: z.email("gmail_user must be a valid email address"),
+  gmail_app_password: z
+    .string()
+    .transform((value) => value.replace(/\s+/g, ""))
+    .pipe(
+      z
+        .string()
+        .min(16, "gmail_app_password must be a Gmail app password"),
+    ),
+});
+
 export type DatabaseEnvironment = z.infer<
   typeof databaseEnvironmentSchema
 >;
@@ -44,10 +56,12 @@ export type OpenAIEnvironment = z.infer<typeof openAIEnvironmentSchema>;
 export type GeocodingEnvironment = z.infer<
   typeof geocodingEnvironmentSchema
 >;
+export type GmailEnvironment = z.infer<typeof gmailEnvironmentSchema>;
 
 let cachedDatabaseEnvironment: DatabaseEnvironment | undefined;
 let cachedOpenAIEnvironment: OpenAIEnvironment | undefined;
 let cachedGeocodingEnvironment: GeocodingEnvironment | undefined;
+let cachedGmailEnvironment: GmailEnvironment | undefined;
 
 function formatEnvironmentError(
   namespace: string,
@@ -105,8 +119,24 @@ export function getGeocodingEnvironment(): GeocodingEnvironment {
   return cachedGeocodingEnvironment;
 }
 
+export function getGmailEnvironment(): GmailEnvironment {
+  if (cachedGmailEnvironment) {
+    return cachedGmailEnvironment;
+  }
+
+  const parsed = gmailEnvironmentSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw formatEnvironmentError("Gmail", parsed.error);
+  }
+
+  cachedGmailEnvironment = parsed.data;
+  return cachedGmailEnvironment;
+}
+
 export function resetEnvironmentCacheForTests(): void {
   cachedDatabaseEnvironment = undefined;
   cachedOpenAIEnvironment = undefined;
   cachedGeocodingEnvironment = undefined;
+  cachedGmailEnvironment = undefined;
 }

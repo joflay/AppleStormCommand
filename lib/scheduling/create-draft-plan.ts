@@ -35,6 +35,8 @@ type RequestRow = {
   confirmation_number: string;
   full_name: string;
   neighborhood: string;
+  neighborhood_zone_id: string;
+  owner_inspector_id: string | null;
   urgency: Urgency;
   priority_score: number;
   created_at: Date;
@@ -59,6 +61,11 @@ type InspectorRow = {
   base_longitude: number;
   capabilities: string[];
   max_daily_appointments: number;
+};
+
+type InspectorZoneRow = {
+  inspector_id: string;
+  neighborhood_zone_id: string;
 };
 
 type WorkingWindowRow = {
@@ -187,6 +194,7 @@ export async function createDraftResponsePlan(
       WHERE status = 'active'
       ORDER BY created_at DESC
       LIMIT 1
+      FOR SHARE
     `,
   );
   const storm = stormResult.rows[0];
@@ -210,6 +218,8 @@ export async function createDraftResponsePlan(
           request.confirmation_number,
           request.full_name,
           request.neighborhood,
+          zone.id AS neighborhood_zone_id,
+          owner.id AS owner_inspector_id,
           analysis.urgency,
           request.priority_score,
           request.created_at,
@@ -223,6 +233,16 @@ export async function createDraftResponsePlan(
         INNER JOIN ${schema}.request_analyses AS analysis
           ON analysis.request_id = request.id
          AND analysis.is_current = true
+        INNER JOIN ${schema}.neighborhood_zones AS zone
+          ON zone.storm_event_id = request.storm_event_id
+         AND zone.name = request.neighborhood
+         AND zone.active = true
+        LEFT JOIN ${schema}.inspector_zone_assignments AS ownership
+          ON ownership.neighborhood_zone_id = zone.id
+         AND ownership.is_primary = true
+        LEFT JOIN ${schema}.inspectors AS owner
+          ON owner.id = ownership.inspector_id
+         AND owner.active = true
         WHERE request.storm_event_id = $1
           AND request.stage IN ('intake_received', 'additional_information_needed')
           AND NOT EXISTS (
@@ -257,6 +277,23 @@ export async function createDraftResponsePlan(
         WHERE active = true
         ORDER BY full_name
     `,
+  );
+  const inspectorZoneResult = await client.query<InspectorZoneRow>(
+    `
+      SELECT
+        coverage.inspector_id,
+        coverage.neighborhood_zone_id
+      FROM ${schema}.inspector_zone_assignments AS coverage
+      INNER JOIN ${schema}.inspectors AS inspector
+        ON inspector.id = coverage.inspector_id
+       AND inspector.active = true
+      INNER JOIN ${schema}.neighborhood_zones AS zone
+        ON zone.id = coverage.neighborhood_zone_id
+       AND zone.active = true
+      WHERE zone.storm_event_id = $1
+      ORDER BY coverage.inspector_id, zone.sort_order
+    `,
+    [storm.id],
   );
   const workingWindowResult = await client.query<WorkingWindowRow>(
     `
@@ -303,6 +340,13 @@ export async function createDraftResponsePlan(
     string,
     SchedulingAppointment[]
   >();
+  const zonesByInspector = new Map<string, string[]>();
+
+  for (const row of inspectorZoneResult.rows) {
+    const zoneIds = zonesByInspector.get(row.inspector_id) ?? [];
+    zoneIds.push(row.neighborhood_zone_id);
+    zonesByInspector.set(row.inspector_id, zoneIds);
+  }
 
   for (const row of assignmentResult.rows) {
     const appointments = appointmentsByInspector.get(row.inspector_id) ?? [];
@@ -320,6 +364,7 @@ export async function createDraftResponsePlan(
     (row) => ({
       id: row.id,
       fullName: row.full_name,
+      assignedZoneIds: zonesByInspector.get(row.id) ?? [],
       baseLatitude: row.base_latitude,
       baseLongitude: row.base_longitude,
       capabilities: row.capabilities,
@@ -333,6 +378,9 @@ export async function createDraftResponsePlan(
       id: row.id,
       confirmationNumber: row.confirmation_number,
       fullName: row.full_name,
+      neighborhood: row.neighborhood,
+      neighborhoodZoneId: row.neighborhood_zone_id,
+      ownerInspectorId: row.owner_inspector_id,
       urgency: row.urgency,
       priorityScore: row.priority_score,
       createdAt: row.created_at,
@@ -455,6 +503,6 @@ export async function createDraftResponsePlan(
     metrics,
     recommendations,
     notice:
-      "Decision-support draft only. No inspector, contractor, appointment, workflow status, or customer commitment changes until a manager explicitly approves.",
+      "Decision-support draft only. Recommendations are constrained to manager-assigned neighborhood zones and processed high → standard → low priority. No inspector, contractor, appointment, workflow status, or customer commitment changes until a manager explicitly approves.",
   };
 }

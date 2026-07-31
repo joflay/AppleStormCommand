@@ -4,7 +4,7 @@ export const PEARLAND_SERVICE_AREA = {
   cities: ["Pearland", "Manvel"] as const,
   state: "TX",
   stateName: "Texas",
-  zipCodes: ["77581", "77584", "77578"] as const,
+  zipCodes: ["77584", "77578"] as const,
   center: {
     latitude: 29.5636,
     longitude: -95.32,
@@ -55,22 +55,6 @@ export const SERVICE_AREA_NEIGHBORHOODS = [
     ],
   },
   {
-    name: "Green Tee",
-    city: "Pearland",
-    zipCodes: ["77581"],
-    latitude: 29.5642,
-    longitude: -95.237,
-    zoneVertices: [
-      { latitude: 29.5758, longitude: -95.241 },
-      { latitude: 29.5756, longitude: -95.229 },
-      { latitude: 29.568, longitude: -95.221 },
-      { latitude: 29.557, longitude: -95.221 },
-      { latitude: 29.554, longitude: -95.238 },
-      { latitude: 29.555, longitude: -95.247 },
-      { latitude: 29.568, longitude: -95.247 },
-    ],
-  },
-  {
     name: "Pearland Town Center",
     city: "Pearland",
     zipCodes: ["77584"],
@@ -96,6 +80,31 @@ export const SERVICE_AREA_NEIGHBORHOODS = [
       { latitude: 29.536, longitude: -95.387 },
       { latitude: 29.511, longitude: -95.387 },
       { latitude: 29.511, longitude: -95.417 },
+    ],
+  },
+  {
+    name: "SouthLake",
+    city: "Manvel",
+    zipCodes: ["77578"],
+    latitude: 29.54235,
+    longitude: -95.39497,
+    zoneVertices: [
+      {
+        latitude: 29.548166564804674,
+        longitude: -95.40022986397655,
+      },
+      {
+        latitude: 29.548259899350874,
+        longitude: -95.3899525737816,
+      },
+      {
+        latitude: 29.5364430606043,
+        longitude: -95.38954301410845,
+      },
+      {
+        latitude: 29.53649906783685,
+        longitude: -95.40042404837955,
+      },
     ],
   },
 ] as const satisfies readonly NeighborhoodCluster[];

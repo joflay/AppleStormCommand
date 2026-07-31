@@ -230,6 +230,7 @@ function findCandidates(
 
 function exceptionFor(
   request: SchedulingRequest,
+  ownerInspector: SchedulingInspector | null,
   qualifiedInspectors: SchedulingInspector[],
 ): SchedulingRecommendation | null {
   if (!request.essentialInformationComplete) {
@@ -241,7 +242,7 @@ function exceptionFor(
       endAt: null,
       incrementalMiles: null,
       explanation:
-        "No assignment was made because essential intake information is incomplete.",
+        "No recommendation was made because essential intake information is incomplete.",
       exceptionReason: "Essential intake information is incomplete.",
     };
   }
@@ -255,8 +256,21 @@ function exceptionFor(
       endAt: null,
       incrementalMiles: null,
       explanation:
-        "No assignment was made because the homeowner has not provided a usable availability window.",
+        "No recommendation was made because the homeowner has not provided a usable availability window.",
       exceptionReason: "No usable homeowner availability window.",
+    };
+  }
+
+  if (!ownerInspector) {
+    return {
+      requestId: request.id,
+      inspectorId: null,
+      inspectorName: null,
+      startAt: null,
+      endAt: null,
+      incrementalMiles: null,
+      explanation: `No appointment recommendation was made because the ${request.neighborhood} zone is unstaffed.`,
+      exceptionReason: `The ${request.neighborhood} zone has no primary inspector.`,
     };
   }
 
@@ -268,9 +282,8 @@ function exceptionFor(
       startAt: null,
       endAt: null,
       incrementalMiles: null,
-      explanation:
-        "No assignment was made because no active inspector matches every required capability.",
-      exceptionReason: "No inspector matches the required capabilities.",
+      explanation: `No appointment recommendation was made because the ${request.neighborhood} zone owner and configured backups do not match every required capability.`,
+      exceptionReason: `No inspector covering ${request.neighborhood} matches the required capabilities.`,
     };
   }
 
@@ -309,17 +322,34 @@ export function generateSchedulingRecommendations(
   const recommendations: SchedulingRecommendation[] = [];
 
   for (const request of sortRequests(context.requests)) {
-    const qualifiedInspectors = context.inspectors.filter((inspector) =>
+    const zoneInspectors = context.inspectors.filter((inspector) =>
+      inspector.assignedZoneIds.includes(request.neighborhoodZoneId),
+    );
+    const ownerInspector =
+      zoneInspectors.find(
+        ({ id }) => id === request.ownerInspectorId,
+      ) ?? null;
+    const qualifiedInspectors = zoneInspectors.filter((inspector) =>
       isQualified(inspector, request),
     );
-    const immediateException = exceptionFor(request, qualifiedInspectors);
+    const immediateException = exceptionFor(
+      request,
+      ownerInspector,
+      qualifiedInspectors,
+    );
 
     if (immediateException) {
       recommendations.push(immediateException);
       continue;
     }
+    if (!ownerInspector) {
+      throw new Error(
+        `No primary zone owner was available for ${request.neighborhood}.`,
+      );
+    }
 
-    const candidates = qualifiedInspectors
+    const ownerCandidates = qualifiedInspectors
+      .filter(({ id }) => id === ownerInspector.id)
       .flatMap((inspector) =>
         findCandidates(
           request,
@@ -333,6 +363,23 @@ export function generateSchedulingRecommendations(
           left.score - right.score ||
           left.startAt.getTime() - right.startAt.getTime(),
       );
+    const backupCandidates = qualifiedInspectors
+      .filter(({ id }) => id !== ownerInspector.id)
+      .flatMap((inspector) =>
+        findCandidates(
+          request,
+          inspector,
+          appointmentsByInspector.get(inspector.id) ?? [],
+          context,
+        ),
+      )
+      .sort(
+        (left, right) =>
+          left.score - right.score ||
+          left.startAt.getTime() - right.startAt.getTime(),
+      );
+    const candidates =
+      ownerCandidates.length > 0 ? ownerCandidates : backupCandidates;
     const selected = candidates[0];
 
     if (!selected) {
@@ -344,7 +391,7 @@ export function generateSchedulingRecommendations(
         endAt: null,
         incrementalMiles: null,
         explanation:
-          "No assignment was made because qualified inspectors have no remaining capacity inside the homeowner's availability.",
+          "No appointment recommendation was made because the zone owner and qualified backups have no remaining capacity inside the homeowner's availability.",
         exceptionReason:
           "No qualified capacity overlaps the homeowner's availability.",
       });
@@ -357,16 +404,20 @@ export function generateSchedulingRecommendations(
       selected.startAt < request.adjusterAppointmentAt
         ? " and occurs before the scheduled adjuster visit"
         : "";
-    const explanation = `Recommended ${selected.inspector.fullName} because this ${request.urgency.replaceAll(
+    const isZoneOwner = selected.inspector.id === ownerInspector.id;
+    const ownershipReason = isZoneOwner
+      ? `${selected.inspector.fullName} is the primary owner of ${request.neighborhood}`
+      : `${selected.inspector.fullName} is a configured ${request.neighborhood} backup and the primary owner had no compatible slot`;
+    const explanation = `Recommended ${selected.inspector.fullName} for the appointment because ${ownershipReason}; this ${request.urgency.replaceAll(
       "_",
       " ",
     )} request fits the homeowner's availability, matches ${request.requiredCapabilities
       .map((capability) => capability.replaceAll("_", " "))
       .join(
         ", ",
-      )}, is ${roundedMiles.toFixed(
+      )}, and is ${roundedMiles.toFixed(
       1,
-    )} miles from the preceding route point${adjusterReason}. Manager approval is required before assignment.`;
+    )} miles from the preceding route point${adjusterReason}. The call remains owned by ${ownerInspector.fullName}; manager approval is required before the appointment is created.`;
 
     recommendations.push({
       requestId: request.id,
