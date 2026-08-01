@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CalendarCheck2,
   CalendarClock,
+  CheckCircle2,
   ChevronDown,
   CircleGauge,
   Clock3,
@@ -15,11 +16,13 @@ import {
   LoaderCircle,
   Mail,
   MapPinned,
+  PhoneMissed,
   RefreshCw,
   Route,
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Scale,
   UsersRound,
   X,
 } from "lucide-react";
@@ -89,6 +92,166 @@ const initialFilters: FilterState = {
 };
 
 const INSPECTOR_CAPACITY_HORIZON_DAYS = 3;
+
+function ZoneStatusDashboard({
+  zones,
+  requests,
+  inspectors,
+}: {
+  zones: DashboardNeighborhoodZone[];
+  requests: DashboardRequest[];
+  inspectors: DashboardData["inspectors"];
+}) {
+  const zoneStatuses = zones.map((zone) => {
+    const zoneRequests = requests.filter(
+      (request) => request.neighborhood === zone.name,
+    );
+    const openRequests = zoneRequests.filter(
+      (request) =>
+        !["completed", "inspection_completed"].includes(request.stage),
+    );
+    const unansweredRequests = openRequests.filter(
+      (request) => !request.assignment,
+    );
+    const scheduledRequests = openRequests.filter(
+      (request) => Boolean(request.assignment),
+    );
+    const zoneInspectors = inspectors.filter((inspector) =>
+      inspector.zoneIds.includes(zone.id),
+    );
+    const capacity = zoneInspectors.reduce(
+      (sum, inspector) =>
+        sum + inspector.maxDailyAppointments * INSPECTOR_CAPACITY_HORIZON_DAYS,
+      0,
+    );
+    const availableCapacity = Math.max(capacity - scheduledRequests.length, 0);
+    const demandRatio = capacity > 0 ? openRequests.length / capacity : Infinity;
+    const signal = !zone.owner || zoneInspectors.length === 0
+      ? "Supply gap"
+      : demandRatio > 1.2 || unansweredRequests.length > availableCapacity
+        ? "Imbalanced"
+        : demandRatio > 0.8
+          ? "Watch"
+          : "Balanced";
+
+    return {
+      zone,
+      total: zoneRequests.length,
+      open: openRequests.length,
+      unanswered: unansweredRequests.length,
+      scheduled: scheduledRequests.length,
+      highPriority: openRequests.filter(({ analysis }) => analysis.urgency === "high").length,
+      missingInformation: openRequests.filter(
+        ({ essentialInformationComplete }) => !essentialInformationComplete,
+      ).length,
+      activeLeaks: openRequests.filter(({ analysis }) => analysis.activeLeak).length,
+      inspectorCount: zoneInspectors.length,
+      capacity,
+      availableCapacity,
+      demandRatio,
+      signal,
+    };
+  });
+  const totalUnanswered = zoneStatuses.reduce(
+    (sum, zone) => sum + zone.unanswered,
+    0,
+  );
+  const imbalancedZones = zoneStatuses.filter(
+    ({ signal }) => signal !== "Balanced",
+  ).length;
+
+  return (
+    <section id="zone-status" className="mt-5 scroll-mt-24">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--brand)]">
+            Zone status
+          </p>
+          <h2 className="mt-1 text-xl font-semibold tracking-[-0.03em]">
+            Demand and supply balance
+          </h2>
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+            Unanswered calls, operational pressure, and available inspector capacity by zone.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wide">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1.5 text-amber-800">
+            <PhoneMissed className="size-3" />
+            {totalUnanswered} unanswered
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1.5 text-red-800">
+            <Scale className="size-3" />
+            {imbalancedZones} zones to watch
+          </span>
+        </div>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-3">
+        {zoneStatuses.map((status) => (
+          <article
+            key={status.zone.id}
+            className="surface-card overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] p-4">
+              <div className="min-w-0">
+                <h3 className="truncate font-semibold">{status.zone.name}</h3>
+                <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                  {status.zone.owner
+                    ? `Primary: ${status.zone.owner.inspectorName}`
+                    : "No primary inspector assigned"}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "shrink-0 rounded-full px-2 py-1 text-[10px] font-bold",
+                  status.signal === "Balanced" && "bg-emerald-50 text-emerald-800",
+                  status.signal === "Watch" && "bg-amber-50 text-amber-800",
+                  status.signal === "Imbalanced" && "bg-red-50 text-red-800",
+                  status.signal === "Supply gap" && "bg-slate-100 text-slate-700",
+                )}
+              >
+                {status.signal}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-px bg-[var(--line)] sm:grid-cols-4 xl:grid-cols-2">
+              {[
+                ["Open demand", status.open, "text-[var(--ink)]"],
+                ["Unanswered", status.unanswered, "text-amber-700"],
+                ["High priority", status.highPriority, "text-red-700"],
+                ["Scheduled", status.scheduled, "text-emerald-700"],
+                ["Missing info", status.missingInformation, "text-amber-700"],
+                ["Active leaks", status.activeLeaks, "text-red-700"],
+                ["Inspectors", status.inspectorCount, "text-[var(--ink)]"],
+                ["3-day capacity", status.capacity, "text-[var(--ink)]"],
+              ].map(([label, value, color]) => (
+                <div key={label} className="bg-white px-3 py-3">
+                  <p className={cn("numeric text-lg font-semibold", color)}>
+                    {value}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[var(--ink-muted)]">
+                    {label}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--surface-muted)] px-4 py-3 text-[11px]">
+              <span className="text-[var(--ink-muted)]">
+                {status.availableCapacity} capacity remaining · {status.demandRatio === Infinity
+                  ? "No assigned supply"
+                  : `${Math.round(status.demandRatio * 100)}% demand load`}
+              </span>
+              {status.signal === "Balanced" ? (
+                <CheckCircle2 className="size-4 text-emerald-600" />
+              ) : (
+                <AlertTriangle className="size-4 text-amber-600" />
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function formatServiceDateKey(value: string): string {
   const [year, month, day] = value.split("-").map(Number);
@@ -861,6 +1024,12 @@ export function DashboardShell({
   } | null>(null);
   const [coveragePending, setCoveragePending] = useState(false);
   const [coverageError, setCoverageError] = useState<string | null>(null);
+  const [emailEditor, setEmailEditor] = useState<{
+    inspectorId: string;
+    value: string;
+  } | null>(null);
+  const [emailPending, setEmailPending] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [itineraryDeliveryNotices, setItineraryDeliveryNotices] =
     useState<Record<string, ItineraryDeliveryNotice>>({});
   const [isPending, startTransition] = useTransition();
@@ -1245,6 +1414,52 @@ export function DashboardShell({
     }
   }
 
+  async function saveInspectorEmail(): Promise<void> {
+    if (!emailEditor) {
+      return;
+    }
+
+    setEmailPending(true);
+    setEmailError(null);
+
+    try {
+      const response = await fetch(
+        `/api/inspectors/${emailEditor.inspectorId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: emailEditor.value.trim() }),
+        },
+      );
+      const payload = (await response.json()) as {
+        inspectorId?: string;
+        email?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.inspectorId || !payload.email) {
+        throw new Error(payload.error ?? "Inspector email could not be saved.");
+      }
+
+      setInspectors((current) =>
+        current.map((inspector) =>
+          inspector.id === payload.inspectorId
+            ? { ...inspector, email: payload.email! }
+            : inspector,
+        ),
+      );
+      setEmailEditor(null);
+    } catch (error) {
+      setEmailError(
+        error instanceof Error
+          ? error.message
+          : "Inspector email could not be saved.",
+      );
+    } finally {
+      setEmailPending(false);
+    }
+  }
+
   async function sendNextItinerary(
     inspector: DashboardData["inspectors"][number],
   ): Promise<void> {
@@ -1540,6 +1755,12 @@ export function DashboardShell({
             >
               Homeowner intake
             </Link>
+            <a
+              href="#zone-status"
+              className="hidden min-h-10 items-center rounded-xl border border-[var(--line)] bg-white px-3 text-xs font-semibold lg:inline-flex"
+            >
+              Zone status
+            </a>
             <button
               type="button"
               onClick={resetDemo}
@@ -1811,14 +2032,73 @@ export function DashboardShell({
                             ? `Email ${nextRouteLabel} itinerary`
                             : "No upcoming itinerary"}
                       </button>
-                      <p
-                        className="mt-1.5 truncate text-[10px] text-[var(--ink-muted)]"
-                        title={inspector.email}
-                      >
-                        {hasDeliveryEmail
-                          ? inspector.email
-                          : "Synthetic email · delivery disabled"}
-                      </p>
+                      {emailEditor?.inspectorId === inspector.id ? (
+                        <div className="mt-2 rounded-lg border border-[var(--line)] bg-white p-2">
+                          <label className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                            Inspector email
+                            <input
+                              type="email"
+                              value={emailEditor.value}
+                              onChange={(event) =>
+                                setEmailEditor({
+                                  ...emailEditor,
+                                  value: event.target.value,
+                                })
+                              }
+                              className="mt-1 min-h-9 w-full rounded-lg border border-[var(--line-strong)] bg-white px-2 text-[11px] text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                            />
+                          </label>
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void saveInspectorEmail()}
+                              disabled={emailPending}
+                              className="rounded-lg bg-[var(--charcoal)] px-2.5 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                            >
+                              {emailPending ? "Saving…" : "Save email"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEmailEditor(null);
+                                setEmailError(null);
+                              }}
+                              className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ink-muted)]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                          {emailError ? (
+                            <p className="mt-1.5 text-[10px] text-red-700">
+                              {emailError}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div className="mt-2 flex items-center gap-2">
+                          <p
+                            className="min-w-0 flex-1 truncate text-[10px] text-[var(--ink-muted)]"
+                            title={inspector.email}
+                          >
+                            {hasDeliveryEmail
+                              ? inspector.email
+                              : "Synthetic email · delivery disabled"}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmailError(null);
+                              setEmailEditor({
+                                inspectorId: inspector.id,
+                                value: inspector.email,
+                              });
+                            }}
+                            className="shrink-0 text-[10px] font-bold text-[var(--brand)]"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      )}
                       {itineraryNotice ? (
                         <p
                           role={
@@ -1998,6 +2278,12 @@ export function DashboardShell({
             </aside>
           </div>
         </section>
+
+        <ZoneStatusDashboard
+          zones={neighborhoodZones}
+          requests={initialData.requests}
+          inspectors={inspectors}
+        />
 
         <section className="surface-card mt-5 overflow-hidden">
           <header className="border-b border-[var(--line)] p-4">

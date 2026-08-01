@@ -22,7 +22,6 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { StormCommandMark } from "@/components/brand/storm-command-mark";
 import { SiteFooter } from "@/components/site-footer";
 import {
   getCustomerPriorityPresentation,
@@ -657,7 +656,6 @@ export function CustomerDashboard() {
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-[var(--line)] bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex h-17 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
-          <StormCommandMark />
           <Link
             href="/"
             className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:bg-slate-50 hover:text-[var(--ink)]"

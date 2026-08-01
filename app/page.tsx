@@ -21,7 +21,7 @@ const capabilities = [
     icon: MapPinned,
     title: "See demand clearly",
     description:
-      "Review synthetic storm demand across the hardcoded Pearland–Manvel response zone.",
+      "Review demand across the hardcoded Pearland–Manvel response zone.",
   },
   {
     icon: Route,

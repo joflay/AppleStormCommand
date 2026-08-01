@@ -31,7 +31,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { StormCommandMark } from "@/components/brand/storm-command-mark";
 import { RealtimeVoiceIntake } from "@/components/intake/realtime-voice-intake";
 import { SiteFooter } from "@/components/site-footer";
 import {
@@ -360,7 +359,6 @@ function ResultView({ result }: { result: IntakeResult }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
-        <StormCommandMark />
         <span className="hidden rounded-full border border-[var(--line)] bg-white px-3 py-1.5 text-xs text-[var(--ink-muted)] sm:block">
           Pearland–Manvel Storm Response Zone
         </span>
@@ -733,7 +731,6 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-[var(--line)] bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex h-17 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
-          <StormCommandMark />
           <Link
             href="/"
             className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[var(--ink-muted)] hover:bg-slate-50 hover:text-[var(--ink)]"
