@@ -6,12 +6,12 @@ into preliminary, manager-reviewable triage and builds explainable inspection
 recommendations across hardcoded focus zones in Pearland and Manvel, Texas.
 
 The product separates automatic call ownership from appointment creation.
-Every call inherits the primary inspector assigned to its neighborhood zone;
-each zone also has a second inspector for backup scheduling. Calls are never
-assigned independently. A response plan recommends an appointment inspector
-and time but does not create an appointment, change a request stage, or make a
-promise. A storm manager reviews and edits that plan, and only explicit
-approval creates the scheduled assignment.
+Every call inherits the primary inspector assigned to its neighborhood zone.
+The deterministic seed gives each zone one backup inspector, while managers may
+change coverage. Calls are never assigned independently. A response plan
+recommends an appointment inspector and time but does not create an appointment,
+change a request stage, or make a promise. A storm manager reviews and edits
+that plan, and only explicit approval creates the scheduled assignment.
 
 ## Problem addressed
 
@@ -111,7 +111,7 @@ start per 1.1 seconds.
 
 The address, city, state and ZIP are sent to the configured Nominatim service
 for verification. Map tiles are always loaded from live OpenStreetMap; there
-is no offline map or address-location fallback. The browser map uses the
+is no offline map or address-location fallback. The browser defaults to the
 canonical `tile.openstreetmap.org` endpoint and displays a retryable error when
 live tiles cannot load. The tile, geocoder, and application-identification
 settings are configurable without a code change.
@@ -155,10 +155,10 @@ Requirements:
 
 - Node.js 22 or newer
 - An active PostgreSQL database and connection URL
-- A configured OpenAI project key with access to the selected text and Realtime
-  models
-- A Gmail account with 2-Step Verification and an app password for itinerary
-  delivery
+- A configured OpenAI project key with access to the selected text model; add
+  Realtime model access to use voice intake
+- A Gmail account with 2-Step Verification and an app password only if
+  itinerary delivery is being demonstrated
 
 Install and configure:
 
@@ -193,20 +193,28 @@ sync removes Green Tee and its dependent calls, expands every retained zone to
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Connection to the existing PostgreSQL database |
-| `DB_SCHEMA` | Yes | App-owned schema; use `apple_storm_command` |
-| `DATABASE_SSL` | Yes | `true` only when the database requires TLS |
+| `DB_SCHEMA` | No | App-owned schema; defaults to `apple_storm_command` |
+| `DATABASE_SSL` | No | `true` only when the database requires TLS; defaults to `false` |
 | `NOMINATIM_BASE_URL` | No | Defaults to `https://nominatim.openstreetmap.org`; change for a managed or self-hosted compatible service |
 | `NOMINATIM_USER_AGENT` | No | Defaults to the application-specific `AppleStormCommand/0.1 (storm intake address verification)` identifier |
 | `NEXT_PUBLIC_OPENSTREETMAP_TILE_URL` | No | Browser tile template; defaults to `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
 | `OPENAI_API_KEY` | Yes | Server-only standard project key |
 | `OPENAI_MODEL` | Yes | Structured-output-capable Responses API model |
-| `OPENAI_REALTIME_MODEL` | Yes | Realtime voice model; example config uses `gpt-realtime-2.1` |
-| `gmail_user` | Yes | Server-only Gmail sender address for contractor itineraries |
-| `gmail_app_password` | Yes | Server-only Gmail app password; spaces are accepted and removed |
+| `OPENAI_REALTIME_MODEL` | For voice | Realtime voice model; example config uses `gpt-realtime-2.1` |
+| `gmail_user` | For email | Server-only Gmail sender address for contractor itineraries |
+| `gmail_app_password` | For email | Server-only Gmail app password; spaces are accepted and removed |
 
 The database scripts read `.env` and then apply optional `.env.local`
 overrides. Next.js loads both files using the same precedence. Both files are
 ignored by Git.
+
+### Intake API behavior
+
+`POST /api/intake/analyze` validates a JSON intake payload and returns the
+OpenAI-backed analysis without persisting it. The `/request` page uses
+`POST /api/intake` instead: it validates the multipart payload, verifies the
+address, stores optional photos, and persists the request and analysis
+atomically.
 
 ## AI behavior
 
@@ -311,8 +319,7 @@ does not alter the call’s zone owner. An `assignment` row and
 ## Demo walkthrough
 
 1. Open `/dashboard` and review the 90-request Pearland–Manvel storm
-   surge, metrics,
-   live map, filters, and inspector capacity.
+   surge, metrics, live map, filters, and inspector capacity.
 2. Under **Inspector capacity**, edit each inspector's neighborhood-zone
    coverage. One inspector may cover several zones and zones may have backups.
 3. Add and name a neighborhood focus zone by placing at least three vertices,

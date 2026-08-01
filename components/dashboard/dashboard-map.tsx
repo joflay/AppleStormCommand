@@ -563,8 +563,7 @@ export function DashboardMap({
         map.remove();
       };
       })
-      .catch((error: unknown) => {
-        console.error("Unable to initialize the dashboard map", error);
+      .catch(() => {
         mapInstance?.remove();
         mapInstance = null;
         if (!disposed) {

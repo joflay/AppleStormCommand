@@ -7,7 +7,10 @@ import type {
   RequestStage,
   Urgency,
 } from "@/lib/domain/schemas";
-import { SERVICE_AREA } from "@/lib/domain/service-area";
+import {
+  PEARLAND_SERVICE_AREA,
+  SERVICE_AREA_NEIGHBORHOODS,
+} from "@/lib/domain/service-area";
 import { VERIFIED_ZONE_ADDRESSES } from "@/lib/seed/verified-addresses";
 
 export type SeedStormEvent = {
@@ -778,7 +781,7 @@ function stableUuid(label: string): string {
 
 function formatLocalParts(date: Date): LocalDateParts {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SERVICE_AREA.timezone,
+    timeZone: PEARLAND_SERVICE_AREA.timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -798,7 +801,7 @@ function formatLocalParts(date: Date): LocalDateParts {
 
 function formatLocalClock(date: Date): LocalClockParts {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: SERVICE_AREA.timezone,
+    timeZone: PEARLAND_SERVICE_AREA.timezone,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -842,7 +845,7 @@ function localDateTimeToUtc(
 
   for (let pass = 0; pass < 2; pass += 1) {
     const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: SERVICE_AREA.timezone,
+      timeZone: PEARLAND_SERVICE_AREA.timezone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -1186,7 +1189,7 @@ function buildInspectors(): SeedInspector[] {
 }
 
 function buildNeighborhoodZones(): SeedNeighborhoodZone[] {
-  return SERVICE_AREA.neighborhoods.map((neighborhood, index) => ({
+  return SERVICE_AREA_NEIGHBORHOODS.map((neighborhood, index) => ({
     id: stableUuid(`neighborhood-zone:${neighborhood.name}`),
     name: neighborhood.name,
     vertices: neighborhood.zoneVertices.map((vertex) => ({
@@ -1267,7 +1270,7 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
   }
 
   const expectedRequestCount =
-    SERVICE_AREA.neighborhoods.length * DAMAGE_PROFILES.length;
+    SERVICE_AREA_NEIGHBORHOODS.length * DAMAGE_PROFILES.length;
 
   if (HOMEOWNER_NAMES.length !== expectedRequestCount) {
     throw new Error(
@@ -1289,11 +1292,11 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
   );
 
   const requests = HOMEOWNER_NAMES.map<SeedRequest>((fullName, index) => {
-    const zoneIndex = index % SERVICE_AREA.neighborhoods.length;
+    const zoneIndex = index % SERVICE_AREA_NEIGHBORHOODS.length;
     const zoneCallIndex = Math.floor(
-      index / SERVICE_AREA.neighborhoods.length,
+      index / SERVICE_AREA_NEIGHBORHOODS.length,
     );
-    const neighborhood = SERVICE_AREA.neighborhoods[zoneIndex];
+    const neighborhood = SERVICE_AREA_NEIGHBORHOODS[zoneIndex];
     const profile = DAMAGE_PROFILES[zoneCallIndex];
     const address =
       VERIFIED_ZONE_ADDRESSES[neighborhood.name][zoneCallIndex];
@@ -1490,10 +1493,10 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
       name: "Pearland–Manvel Hurricane Wind Surge",
       eventType: "hurricane",
       occurredOn: formatDateOnly(stormDay),
-      marketName: SERVICE_AREA.name,
-      timezone: SERVICE_AREA.timezone,
-      centerLatitude: SERVICE_AREA.map.center.latitude,
-      centerLongitude: SERVICE_AREA.map.center.longitude,
+      marketName: PEARLAND_SERVICE_AREA.name,
+      timezone: PEARLAND_SERVICE_AREA.timezone,
+      centerLatitude: PEARLAND_SERVICE_AREA.center.latitude,
+      centerLongitude: PEARLAND_SERVICE_AREA.center.longitude,
     },
     neighborhoodZones,
     inspectors,

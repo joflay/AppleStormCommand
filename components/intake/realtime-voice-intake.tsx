@@ -172,7 +172,7 @@ say that triage is preliminary and manager review is required.
       });
       const session = new RealtimeSession(agent, {
         transport: "webrtc",
-        tracingDisabled: false,
+        tracingDisabled: true,
         config: {
           outputModalities: ["audio"],
           audio: {
@@ -200,8 +200,7 @@ say that triage is preliminary and manager review is required.
       session.on("audio_start", () => setAgentSpeaking(true));
       session.on("audio_stopped", () => setAgentSpeaking(false));
       session.on("audio_interrupted", () => setAgentSpeaking(false));
-      session.on("error", ({ error: sessionError }) => {
-        console.error("OpenAI Realtime voice session error", sessionError);
+      session.on("error", () => {
         setError("The Realtime voice session ended unexpectedly.");
         setStatus("error");
       });

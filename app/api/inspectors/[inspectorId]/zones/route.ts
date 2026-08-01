@@ -49,8 +49,6 @@ export async function PUT(
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    console.error("Unable to update inspector zone coverage", error);
-
     return NextResponse.json(
       {
         error:

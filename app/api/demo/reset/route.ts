@@ -29,9 +29,7 @@ export async function POST(): Promise<NextResponse> {
         },
       },
     );
-  } catch (error) {
-    console.error("Demo reset failed", error);
-
+  } catch {
     return NextResponse.json(
       {
         error: "Demo reset could not be completed.",

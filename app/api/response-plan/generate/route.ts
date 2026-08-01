@@ -17,9 +17,7 @@ export async function POST(): Promise<NextResponse> {
         "Cache-Control": "no-store",
       },
     });
-  } catch (error) {
-    console.error("Unable to generate response-plan recommendations", error);
-
+  } catch {
     return NextResponse.json(
       {
         error:

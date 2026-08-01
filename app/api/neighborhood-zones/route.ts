@@ -44,8 +44,6 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     return NextResponse.json(zone, { status: 201 });
   } catch (error) {
-    console.error("Unable to create neighborhood zone", error);
-
     if (
       error instanceof DuplicateNeighborhoodZoneError ||
       databaseErrorCode(error) === "23505"

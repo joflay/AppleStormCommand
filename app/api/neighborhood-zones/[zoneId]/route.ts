@@ -119,8 +119,6 @@ export async function PATCH(
       coverageCount: zone.coverage_count,
     });
   } catch (error) {
-    console.error("Unable to update neighborhood zone", error);
-
     return NextResponse.json(
       {
         error:

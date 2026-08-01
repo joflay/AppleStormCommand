@@ -31,8 +31,6 @@ export async function PATCH(
           : "additional_information_needed",
     });
   } catch (error) {
-    console.error("Unable to update information review", error);
-
     return NextResponse.json(
       {
         error:

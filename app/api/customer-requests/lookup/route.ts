@@ -28,8 +28,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    console.error("Unable to look up customer storm request", error);
-
     return NextResponse.json(
       {
         error:

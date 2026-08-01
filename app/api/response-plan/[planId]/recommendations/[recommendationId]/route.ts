@@ -46,8 +46,6 @@ export async function PATCH(
       },
     });
   } catch (error) {
-    console.error("Unable to update draft recommendation", error);
-
     return NextResponse.json(
       {
         error:

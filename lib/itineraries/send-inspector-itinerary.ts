@@ -111,7 +111,9 @@ export async function sendInspectorItinerary(input: {
   const deliveryId = randomUUID();
   const dispatchReference = deliveryId.slice(0, 8).toUpperCase();
   const email = buildItineraryEmail(itinerary, { dispatchReference });
-  const senderDomain = gmail.gmail_user.split("@")[1] ?? "gmail.com";
+  const senderDomain = gmail.gmail_user.slice(
+    gmail.gmail_user.lastIndexOf("@") + 1,
+  );
   const messageId =
     `<apple-storm-itinerary-${deliveryId}@${senderDomain}>`;
   const transporter = nodemailer.createTransport({
@@ -148,8 +150,7 @@ export async function sendInspectorItinerary(input: {
         "X-Entity-Ref-ID": deliveryId,
       },
     });
-    const providerMessageId =
-      result.messageId || "smtp-accepted-without-message-id";
+    const providerMessageId = result.messageId ?? messageId;
 
     try {
       await recordDelivery({
@@ -158,13 +159,8 @@ export async function sendInspectorItinerary(input: {
         status: "sent",
         providerMessageId,
       });
-    } catch (auditError) {
-      console.error("Unable to record sent itinerary email", {
-        message:
-          auditError instanceof Error
-            ? auditError.message
-            : "Unknown database error",
-      });
+    } catch {
+      // Delivery already succeeded; an audit-write failure must not report a false delivery failure.
     }
 
     return {
@@ -187,19 +183,9 @@ export async function sendInspectorItinerary(input: {
         status: "failed",
         errorMessage: failureSummary,
       });
-    } catch (auditError) {
-      console.error("Unable to record failed itinerary email", {
-        message:
-          auditError instanceof Error
-            ? auditError.message
-            : "Unknown database error",
-      });
+    } catch {
+      // Preserve the delivery error even if the failure audit cannot be written.
     }
-
-    console.error("Gmail itinerary delivery failed", {
-      message: failureSummary,
-      inspectorId: itinerary.inspector.id,
-    });
     throw new InspectorItineraryDeliveryError();
   } finally {
     transporter.close();

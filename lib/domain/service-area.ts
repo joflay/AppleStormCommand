@@ -95,22 +95,8 @@ export const SERVICE_AREA_NEIGHBORHOODS = [
   },
 ] as const satisfies readonly NeighborhoodCluster[];
 
-export const SERVICE_AREA = {
-  name: PEARLAND_SERVICE_AREA.name,
-  city: PEARLAND_SERVICE_AREA.city,
-  cities: PEARLAND_SERVICE_AREA.cities,
-  state: PEARLAND_SERVICE_AREA.state,
-  timezone: PEARLAND_SERVICE_AREA.timezone,
-  supportedZipCodes: PEARLAND_SERVICE_AREA.zipCodes,
-  map: {
-    center: PEARLAND_SERVICE_AREA.center,
-    zoom: PEARLAND_SERVICE_AREA.defaultZoom,
-  },
-  neighborhoods: SERVICE_AREA_NEIGHBORHOODS,
-} as const;
-
 export type ServiceAreaNeighborhood =
-  (typeof SERVICE_AREA.neighborhoods)[number];
+  (typeof SERVICE_AREA_NEIGHBORHOODS)[number];
 
 export type ServiceAreaNeighborhoodName =
   ServiceAreaNeighborhood["name"];

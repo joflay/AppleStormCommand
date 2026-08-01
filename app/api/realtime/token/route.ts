@@ -42,9 +42,7 @@ export async function POST(): Promise<NextResponse> {
     }
 
     return response;
-  } catch (error) {
-    console.error("Unable to create OpenAI Realtime session", error);
-
+  } catch {
     return NextResponse.json(
       {
         error:

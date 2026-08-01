@@ -57,14 +57,6 @@ export async function POST(
             "The itinerary request is invalid.")
           : "The contractor itinerary could not be sent.";
 
-    console.error("Unable to send contractor itinerary", {
-      name: error instanceof Error ? error.name : "UnknownError",
-      message:
-        error instanceof Error
-          ? error.message
-          : "Unknown itinerary delivery error",
-    });
-
     return NextResponse.json(
       { error: message },
       {

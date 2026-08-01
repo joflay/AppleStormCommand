@@ -79,8 +79,6 @@ export async function POST(request: Request): Promise<NextResponse> {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    console.error("Storm-intake submission failed", error);
-
     return NextResponse.json(
       {
         error:

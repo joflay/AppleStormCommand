@@ -33,8 +33,6 @@ export async function POST(
       },
     });
   } catch (error) {
-    console.error("Unable to approve response-plan recommendation", error);
-
     return NextResponse.json(
       {
         error:
