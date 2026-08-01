@@ -246,7 +246,7 @@ say that triage is preliminary and manager review is required.
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold">OpenAI Realtime voice intake</h2>
+            <h2 className="font-semibold">OpenAI Voice Agent</h2>
             {isConnected ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-200">
                 <Radio className="size-3" />
@@ -255,8 +255,9 @@ say that triage is preliminary and manager review is required.
             ) : null}
           </div>
           <p className="mt-1 text-xs leading-5 text-white/55">
-            Speak naturally. Confirmed details populate the editable form
-            below. Photos never enter the voice session.
+            A natural voice agent designed to man the customer service line.
+            Confirmed details populate the editable form below, and photos
+            never enter the voice session.
           </p>
         </div>
         {isConnected ? (

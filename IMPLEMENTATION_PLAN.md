@@ -73,8 +73,8 @@ request stage.
 
 ## Operations
 
-`Reset Demo` preserves current requests, inspectors, and coverage while clearing
-schedule state. `db:sync-hurricane` updates an existing seeded event and brings
+`Reset Demo` removes newly submitted requests and dependent records, restores
+the current seeded customers, and clears schedule state. `db:sync-hurricane` updates an existing seeded event and brings
 the three active zones to 30 requests each without rebuilding the whole schema.
 
 The manager may explicitly send a contractor's next upcoming itinerary. The

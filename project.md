@@ -112,9 +112,10 @@ The application owns only the configured `apple_storm_command` PostgreSQL
 schema. Migrations create the schema objects, while the seed and reset scripts
 provide deterministic demo data.
 
-`Reset Demo` preserves requests, inspectors, and zone coverage. It clears
-active/cancelled assignments, response-plan drafts, plan-related activity, and
-itinerary delivery records in a transaction. `db:sync-hurricane` updates an
+`Reset Demo` removes newly submitted customer requests and dependent records,
+restores the current seeded customer set, and clears active/cancelled
+assignments, response-plan drafts, plan-related activity, and itinerary
+delivery records in a transaction. `db:sync-hurricane` updates an
 already-running demo while preserving retained request history and expanding
 the three active zones to 30 requests each.
 

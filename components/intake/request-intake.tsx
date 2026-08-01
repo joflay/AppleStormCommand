@@ -865,6 +865,17 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
                       OpenStreetMap contributors
                     </a>
                     .
+                    <span className="mt-2 block rounded-lg bg-[var(--surface-muted)] p-2.5">
+                      Below are several valid addresses in the service area
+                      that you can copy and paste for easy testing:
+                      <span className="mt-1.5 grid gap-0.5 font-mono text-[10px] text-[var(--ink)]">
+                        <span>4410 Willow Crest Ln, Manvel, TX 77578</span>
+                        <span>4406 Willow Crest Ln, Manvel, TX 77578</span>
+                        <span>4402 Willow Crest Ln, Manvel, TX 77578</span>
+                        <span>4322 Willow Crest Ln, Manvel, TX 77578</span>
+                        <span>4318 Willow Crest Ln, Manvel, TX 77578</span>
+                      </span>
+                    </span>
                   </>
                 }
               >

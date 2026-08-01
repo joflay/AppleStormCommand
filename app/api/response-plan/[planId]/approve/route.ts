@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { withTransaction } from "@/lib/db/pool";
 import { approveDraftPlan } from "@/lib/scheduling/approve-plan";
+import { sendCustomerAppointmentScheduled } from "@/lib/customer/customer-email";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,8 +27,13 @@ export async function POST(
         recommendationId: body.recommendationId,
       }),
     );
+    const customerEmails = await Promise.all(
+      result.appointments.map((appointment) =>
+        sendCustomerAppointmentScheduled(appointment),
+      ),
+    );
 
-    return NextResponse.json(result, {
+    return NextResponse.json({ ...result, customerEmails }, {
       headers: {
         "Cache-Control": "no-store",
       },

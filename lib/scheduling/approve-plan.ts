@@ -17,6 +17,20 @@ type RecommendationRow = {
   is_overridden: boolean;
 };
 
+export type ApprovedAppointmentNotification = {
+  fullName: string;
+  email: string;
+  confirmationNumber: string;
+  inspectorName: string;
+  startAt: Date;
+  endAt: Date;
+  timeZone: string;
+  streetAddress: string;
+  city: string;
+  state: string;
+  zipCode: string;
+};
+
 function normalizeCapability(value: string): string {
   return value
     .trim()
@@ -30,7 +44,7 @@ async function approveRecommendationRow(
   schema: string,
   recommendation: RecommendationRow,
   managerName: string,
-): Promise<void> {
+): Promise<ApprovedAppointmentNotification> {
   if (
     recommendation.status !== "recommended" ||
     !recommendation.selected_inspector_id ||
@@ -58,6 +72,13 @@ async function approveRecommendationRow(
   }
 
   const requestResult = await client.query<{
+    full_name: string;
+    email: string;
+    confirmation_number: string;
+    street_address: string;
+    city: string;
+    state: string;
+    zip_code: string;
     essential_information_complete: boolean;
     stage: string;
     neighborhood: string;
@@ -67,6 +88,13 @@ async function approveRecommendationRow(
   }>(
     `
       SELECT
+        request.full_name,
+        request.email,
+        request.confirmation_number,
+        request.street_address,
+        request.city,
+        request.state,
+        request.zip_code,
         request.essential_information_complete,
         request.stage,
         request.neighborhood,
@@ -321,6 +349,25 @@ async function approveRecommendationRow(
       }),
     ],
   );
+
+  const inspectorNameResult = await client.query<{ full_name: string }>(
+    `SELECT full_name FROM ${schema}.inspectors WHERE id = $1`,
+    [recommendation.selected_inspector_id],
+  );
+
+  return {
+    fullName: request.full_name,
+    email: request.email,
+    confirmationNumber: request.confirmation_number,
+    inspectorName: inspectorNameResult.rows[0]?.full_name ?? "Assigned inspector",
+    startAt: recommendation.selected_start_at,
+    endAt: recommendation.selected_end_at,
+    timeZone: request.timezone,
+    streetAddress: request.street_address,
+    city: request.city,
+    state: request.state,
+    zipCode: request.zip_code,
+  };
 }
 
 async function updatePlanStatus(
@@ -364,6 +411,7 @@ export async function approveDraftPlan(input: {
 }): Promise<{
   approvedCount: number;
   planStatus: "partially_approved" | "approved";
+  appointments: ApprovedAppointmentNotification[];
 }> {
   const {
     client,
@@ -419,17 +467,19 @@ export async function approveDraftPlan(input: {
     throw new Error("No pending recommendation matched this approval.");
   }
 
+  const appointments: ApprovedAppointmentNotification[] = [];
   for (const recommendation of recommendationResult.rows) {
-    await approveRecommendationRow(
+    appointments.push(await approveRecommendationRow(
       client,
       schema,
       recommendation,
       managerName,
-    );
+    ));
   }
 
   return {
     approvedCount: recommendationResult.rows.length,
     planStatus: await updatePlanStatus(client, schema, planId),
+    appointments,
   };
 }

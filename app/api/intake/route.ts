@@ -11,6 +11,7 @@ import {
   MAX_PHOTO_COUNT,
 } from "@/lib/intake/photo-policy";
 import { analyzeStormIntake } from "@/lib/openai/intake-analysis";
+import { sendCustomerBookingConfirmation } from "@/lib/customer/customer-email";
 
 export const runtime = "nodejs";
 
@@ -73,8 +74,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       analysisModel: model,
       photos,
     });
+    const email = await sendCustomerBookingConfirmation({
+      fullName: submission.fullName,
+      email: submission.email,
+      confirmationNumber: created.confirmationNumber,
+      stage: created.stage,
+    });
 
-    return NextResponse.json(created, {
+    return NextResponse.json({ ...created, email }, {
       status: 201,
       headers: { "Cache-Control": "no-store" },
     });

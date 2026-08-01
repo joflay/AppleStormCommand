@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import { StormCommandMark } from "@/components/brand/storm-command-mark";
 import { SiteFooter } from "@/components/site-footer";
 
 const capabilities = [
@@ -36,10 +35,16 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
-        <StormCommandMark />
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand)]">
+            Apple Storm Command
+          </p>
+          <p className="mt-1 text-sm font-semibold text-[var(--ink)]">
+            Admin demonstration
+          </p>
+        </div>
         <div className="hidden items-center gap-2 rounded-full border border-[var(--line)] bg-white px-3 py-2 text-xs font-medium text-[var(--ink-muted)] shadow-sm sm:flex">
-          <span className="size-1.5 rounded-full bg-[var(--brand)]" />
-          Gauge Capital AI Builder case study
+          Gauge Capital
         </div>
       </header>
 
@@ -51,13 +56,13 @@ export default function HomePage() {
               Preliminary decision support for storm operations
             </div>
             <h1 className="max-w-3xl text-5xl font-semibold tracking-[-0.055em] text-[var(--ink)] sm:text-6xl lg:text-[4.5rem] lg:leading-[0.98]">
-              Turn post-storm demand into a{" "}
-              <span className="text-[var(--brand)]">coordinated response.</span>
+              A command center for{" "}
+              <span className="text-[var(--brand)]">storm operations.</span>
             </h1>
             <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--ink-muted)]">
-              Apple Storm Command is an AI-assisted concept for transforming a
-              concentrated surge of homeowner requests into a prioritized,
-              geographically organized inspection plan.
+              This admin demo shows how a concentrated surge of homeowner
+              requests becomes a prioritized, geographically organized
+              inspection plan.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
@@ -72,15 +77,15 @@ export default function HomePage() {
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--line-strong)] bg-white px-5 text-sm font-semibold text-[var(--ink)] shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--brand)]"
               >
                 <AudioLines className="size-4 text-[var(--brand)]" />
-                Submit storm request
+                Customer Intake Portal
               </Link>
             </div>
             <Link
               href="/status"
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] transition hover:text-[var(--brand)]"
+              className="mt-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--line-strong)] bg-white px-4 text-sm font-semibold text-[var(--ink)] shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--brand)] sm:mt-4"
             >
-              Already submitted a request? Track its status
-              <ArrowRight className="size-3.5" />
+              Request tracking status
+              <ArrowRight className="size-4" />
             </Link>
           </div>
 

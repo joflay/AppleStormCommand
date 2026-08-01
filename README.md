@@ -50,6 +50,8 @@ flowchart LR
     PLAN --> DRAFT["Editable draft recommendations"]
     DRAFT --> APPROVE{"Explicit manager approval"}
     APPROVE --> DB
+    TX --> CUSTOMER_CONFIRMATION[Customer booking confirmation email]
+    APPROVE --> CUSTOMER_APPOINTMENT[Customer appointment email]
     DB --> ITINERARY["Approved daily contractor itinerary"]
     DASH --> SEND{"Explicit manager send command"}
     ITINERARY --> SEND
@@ -76,8 +78,9 @@ flowchart LR
 - OpenAI Realtime API and Agents SDK over browser WebRTC for voice intake
 - Leaflet with live OpenStreetMap tiles and server-side Nominatim geocoding
 - Pure TypeScript deterministic scheduling logic
-- Nodemailer with server-only Gmail app-password authentication for
-  manager-triggered contractor itineraries
+- Nodemailer with server-only Gmail app-password authentication for customer
+  confirmations, appointment notifications, and manager-triggered contractor
+  itineraries
 
 ## Hardcoded demonstration area
 
@@ -143,11 +146,12 @@ contractor-itinerary delivery history, and the Nominatim response cache/rate
 state. Uploaded images are stored
 as PostgreSQL `bytea`; each image is limited to 5 MB.
 
-`Reset Demo` preserves the current requests, inspectors, and zone coverage while
-clearing active schedule assignments, response-plan drafts, assignment activity,
-and itinerary delivery records in a transaction. The database reset command
-remains available for rebuilding the deterministic 90-request seed across three
-focus zones and six fictional inspectors.
+`Reset Demo` removes newly submitted customer requests and dependent records,
+restores the deterministic current customer set, and clears active schedule
+assignments, response-plan drafts, assignment activity, and itinerary delivery
+records in a transaction. The database reset command remains available for
+rebuilding the deterministic 90-request seed across three focus zones and six
+fictional inspectors.
 
 ## Setup
 
@@ -157,8 +161,8 @@ Requirements:
 - An active PostgreSQL database and connection URL
 - A configured OpenAI project key with access to the selected text model; add
   Realtime model access to use voice intake
-- A Gmail account with 2-Step Verification and an app password only if
-  itinerary delivery is being demonstrated
+- A Gmail account with 2-Step Verification and an app password if email
+  notifications are being demonstrated
 
 Install and configure:
 
@@ -201,7 +205,7 @@ sync removes Green Tee and its dependent calls, expands every retained zone to
 | `OPENAI_API_KEY` | Yes | Server-only standard project key |
 | `OPENAI_MODEL` | Yes | Structured-output-capable Responses API model |
 | `OPENAI_REALTIME_MODEL` | For voice | Realtime voice model; example config uses `gpt-realtime-2.1` |
-| `gmail_user` | For email | Server-only Gmail sender address for contractor itineraries |
+| `gmail_user` | For email | Server-only Gmail sender address for customer and contractor notifications |
 | `gmail_app_password` | For email | Server-only Gmail app password; spaces are accepted and removed |
 
 The database scripts read `.env` and then apply optional `.env.local`
@@ -369,9 +373,9 @@ incomplete exceptions, immutability, and Haversine behavior.
   end-user-triggered prototype volume; a production deployment should point
   `NOMINATIM_BASE_URL` to capacity controlled by the operator.
 - OpenAI is required; there is no AI or voice fallback.
-- The app sends no SMS, emergency call, utility dispatch, customer email, or
-  customer appointment commitment. It sends only a manager-commanded,
-  approved contractor itinerary.
+- The app sends no SMS, emergency call, or utility dispatch. Customer booking
+  and appointment emails are sent through the configured Gmail account; an
+  appointment is only committed after explicit manager approval.
 - Photos are manager-viewed records, not machine-interpreted evidence.
 - This is not a roofing diagnosis, repair authorization, or insurance decision.
 
@@ -383,7 +387,7 @@ incomplete exceptions, immutability, and Haversine behavior.
 - Replace the public prototype Nominatim endpoint with managed or self-hosted
   geocoding capacity and formalize address-data retention.
 - Add road-network routing and inspector mobile check-in.
-- Add general-purpose assignment rescheduling, customer confirmation, and
-  outbound communication workflows.
+- Add general-purpose assignment rescheduling and richer customer email
+  notification preferences.
 - Add observability, rate limiting, durable OpenAI job handling, consent and
   retention controls, accessibility testing, and disaster-recovery procedures.

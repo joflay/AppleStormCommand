@@ -1360,7 +1360,7 @@ export function DashboardShell({
   function resetDemo() {
     if (
       !window.confirm(
-        "Reset the schedule assignments and response plans while keeping all current requests?",
+        "Reset the demo schedule and remove newly submitted customers and addresses, keeping only the current seeded customers?",
       )
     ) {
       return;
@@ -1370,11 +1370,11 @@ export function DashboardShell({
     startTransition(async () => {
       const response = await fetch("/api/demo/reset", { method: "POST" });
       const payload = (await response.json()) as {
-        ok?: boolean;
+        reset?: boolean;
         error?: string;
       };
 
-      if (!response.ok || !payload.ok) {
+      if (!response.ok || !payload.reset) {
         setFeedback(payload.error ?? "The demo could not be reset.");
         return;
       }

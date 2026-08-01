@@ -306,11 +306,23 @@ export async function resetDemoSchedulingState(
   client: PoolClient,
 ): Promise<{
   requestCount: number;
+  clearedRequestCount: number;
   clearedAssignmentCount: number;
   clearedPlanCount: number;
 }> {
   const environment = getDatabaseEnvironment();
   const schema = quotePostgresIdentifier(environment.DB_SCHEMA);
+  const seededRequestIds = buildSeedScenario(new Date()).requests.map(
+    (request) => request.id,
+  );
+
+  const clearedRequestResult = await client.query(
+    `
+      DELETE FROM ${schema}.storm_requests
+      WHERE NOT (id = ANY($1::uuid[]))
+    `,
+    [seededRequestIds],
+  );
 
   const requestCountResult = await client.query<{ count: string }>(
     `
@@ -384,6 +396,7 @@ export async function resetDemoSchedulingState(
 
   return {
     requestCount: Number(requestCountResult.rows[0]?.count ?? 0),
+    clearedRequestCount: clearedRequestResult.rowCount ?? 0,
     clearedAssignmentCount: clearedAssignmentResult.rowCount ?? 0,
     clearedPlanCount: clearedPlanResult.rowCount ?? 0,
   };

@@ -20,6 +20,7 @@ export async function POST(): Promise<NextResponse> {
       {
         reset: true,
         requestCount: result.requestCount,
+        clearedRequestCount: result.clearedRequestCount,
         clearedAssignmentCount: result.clearedAssignmentCount,
         clearedPlanCount: result.clearedPlanCount,
       },
