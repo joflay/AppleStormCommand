@@ -6,11 +6,12 @@ into preliminary, manager-reviewable triage and builds explainable inspection
 recommendations across hardcoded focus zones in Pearland and Manvel, Texas.
 
 The product separates automatic call ownership from appointment creation.
-Every call inherits the single primary inspector assigned to its neighborhood
-zone; calls are never assigned independently. A response plan recommends an
-appointment inspector and time but does not create an appointment, change a
-request stage, or make a promise. A storm manager reviews and edits that plan,
-and only explicit approval creates the scheduled assignment.
+Every call inherits the primary inspector assigned to its neighborhood zone;
+each zone also has a second inspector for backup scheduling. Calls are never
+assigned independently. A response plan recommends an appointment inspector
+and time but does not create an appointment, change a request stage, or make a
+promise. A storm manager reviews and edits that plan, and only explicit
+approval creates the scheduled assignment.
 
 ## Problem addressed
 
@@ -61,6 +62,8 @@ flowchart LR
 - `/` — concise prototype landing page.
 - `/request` — safety-forward homeowner form with OpenAI Realtime voice
   assistance, safe photo upload, structured analysis, and a confirmation view.
+- `/status` — confirmation-number and email protected homeowner dashboard for
+  priority context, request progress, and manager-approved inspection details.
 - `/dashboard` — storm-manager map, metrics, filtered queue, request review,
   draft response planning, overrides, approvals, and reset.
 
@@ -86,8 +89,8 @@ The prototype accepts only addresses inside its active neighborhood polygons:
 - Map zoom `12`
 - Timezone `America/Chicago`
 
-The deterministic hurricane demo seed contains 30 requests in each of
-Southdown, Pearland Town Center, Pomona and SouthLake. Every seed request uses
+The deterministic storm demo seed contains 30 requests in each of Pearland
+Town Center, Pomona and SouthLake. Every seed request uses
 a real public street address and mapped point inside the named zone. Retained
 points were exact-matched with the U.S. Census Geocoder or public
 OpenStreetMap data; expansion points come from the official Brazoria County
@@ -140,11 +143,11 @@ contractor-itinerary delivery history, and the Nominatim response cache/rate
 state. Uploaded images are stored
 as PostgreSQL `bytea`; each image is limited to 5 MB.
 
-`Reset Demo` truncates and reseeds only tables in this application-owned schema,
-inside a transaction. The seed is deterministic and contains exactly 120
-synthetic requests across four focus zones plus four fictional inspectors.
-Each seeded inspector starts with one assigned neighborhood zone; managers can
-add or remove coverage from the dashboard.
+`Reset Demo` preserves the current requests, inspectors, and zone coverage while
+clearing active schedule assignments, response-plan drafts, assignment activity,
+and itinerary delivery records in a transaction. The database reset command
+remains available for rebuilding the deterministic 90-request seed across three
+focus zones and six fictional inspectors.
 
 ## Setup
 
@@ -256,8 +259,10 @@ The prototype does not contact or dispatch them.
 `Generate Response Plan` uses no LLM. The planner:
 
 1. Excludes requests lacking essential information.
-2. Gives the primary zone owner the first scheduling opportunity; configured
-   zone backups are considered only when the owner has no compatible slot.
+2. Keeps call ownership with the primary zone owner. Standard and low-priority
+   calls give that owner the first scheduling opportunity; high-priority calls
+   compare qualified primary and backup slots together and use the earliest
+   response slot, balancing inspectors when times tie.
 3. Ranks urgency first, then priority score and wait age, so higher-priority
    work consumes each zone's available capacity first.
 4. Matches residential, multifamily, commercial, emergency-tarping assessment,
@@ -291,7 +296,7 @@ repeat sends as standalone messages. Both HTML and plain-text versions are
 delivered through Gmail over TLS, and the result is recorded in
 `itinerary_email_deliveries`. Draft recommendations and unapproved work are
 never included. The demo recipient
-`clarkkentapple820@gmail.com` is assigned to Jordan Lee; the remaining
+`clarkkentapple820@gmail.com` is assigned to Clark Kent; the remaining
 `example.com` inspector addresses are visibly delivery-disabled.
 
 The planning horizon is the current service-area calendar date plus the
@@ -305,7 +310,7 @@ does not alter the call’s zone owner. An `assignment` row and
 
 ## Demo walkthrough
 
-1. Open `/dashboard` and review the 120-request Pearland–Manvel hurricane
+1. Open `/dashboard` and review the 90-request Pearland–Manvel storm
    surge, metrics,
    live map, filters, and inspector capacity.
 2. Under **Inspector capacity**, edit each inspector's neighborhood-zone
@@ -320,13 +325,13 @@ does not alter the call’s zone owner. An `assignment` row and
    priority, projected metrics, and the exception queue.
 6. Edit an inspector or appointment time, restore the original recommendation,
    and approve one reviewed recommendation.
-7. Under **Inspector capacity**, explicitly send Jordan Lee’s approved
+7. Under **Inspector capacity**, explicitly send Clark Kent’s approved
    itinerary to `clarkkentapple820@gmail.com`.
 8. Open `/request`, conduct a Realtime voice intake or type the report, add an
    optional safe photo, submit, and open the new database-backed dashboard
    record.
 9. Demonstrate a manager information review.
-10. Use `Reset Demo` to restore the original deterministic scenario.
+10. Use `Reset Demo` to clear the current schedule while keeping the requests.
 
 ## Verification
 

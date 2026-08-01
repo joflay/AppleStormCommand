@@ -7,15 +7,15 @@ import { getInspectorItinerary } from "@/lib/itineraries/inspector-itinerary";
 async function smokeItinerary(): Promise<void> {
   const data = await getDashboardData();
   const contractor = data.inspectors.find(
-    ({ fullName }) => fullName === "Jordan Lee",
+    ({ fullName }) => fullName === "Clark Kent",
   );
 
   if (!contractor) {
-    throw new Error("Jordan Lee is missing from the active contractor list.");
+    throw new Error("Clark Kent is missing from the active contractor list.");
   }
   if (contractor.email !== "clarkkentapple820@gmail.com") {
     throw new Error(
-      `Jordan Lee has an unexpected itinerary address: ${contractor.email}.`,
+      `Clark Kent has an unexpected itinerary address: ${contractor.email}.`,
     );
   }
 

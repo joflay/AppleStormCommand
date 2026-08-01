@@ -148,6 +148,36 @@ type Candidate = {
   score: number;
 };
 
+function compareHighPriorityCandidates(
+  left: Candidate,
+  right: Candidate,
+  appointmentsByInspector: Map<string, SchedulingAppointment[]>,
+  ownerInspectorId: string,
+): number {
+  const startDifference =
+    left.startAt.getTime() - right.startAt.getTime();
+  if (startDifference !== 0) {
+    return startDifference;
+  }
+
+  const leftLoad =
+    appointmentsByInspector.get(left.inspector.id)?.length ?? 0;
+  const rightLoad =
+    appointmentsByInspector.get(right.inspector.id)?.length ?? 0;
+  if (leftLoad !== rightLoad) {
+    return leftLoad - rightLoad;
+  }
+
+  const scoreDifference = left.score - right.score;
+  if (scoreDifference !== 0) {
+    return scoreDifference;
+  }
+
+  const leftIsOwner = left.inspector.id === ownerInspectorId;
+  const rightIsOwner = right.inspector.id === ownerInspectorId;
+  return Number(rightIsOwner) - Number(leftIsOwner);
+}
+
 function findCandidates(
   request: SchedulingRequest,
   inspector: SchedulingInspector,
@@ -379,7 +409,18 @@ export function generateSchedulingRecommendations(
           left.startAt.getTime() - right.startAt.getTime(),
       );
     const candidates =
-      ownerCandidates.length > 0 ? ownerCandidates : backupCandidates;
+      request.urgency === "high"
+        ? [...ownerCandidates, ...backupCandidates].sort((left, right) =>
+            compareHighPriorityCandidates(
+              left,
+              right,
+              appointmentsByInspector,
+              ownerInspector.id,
+            ),
+          )
+        : ownerCandidates.length > 0
+          ? ownerCandidates
+          : backupCandidates;
     const selected = candidates[0];
 
     if (!selected) {
@@ -407,7 +448,9 @@ export function generateSchedulingRecommendations(
     const isZoneOwner = selected.inspector.id === ownerInspector.id;
     const ownershipReason = isZoneOwner
       ? `${selected.inspector.fullName} is the primary owner of ${request.neighborhood}`
-      : `${selected.inspector.fullName} is a configured ${request.neighborhood} backup and the primary owner had no compatible slot`;
+      : request.urgency === "high"
+        ? `${selected.inspector.fullName} is a configured ${request.neighborhood} backup and offered the earliest compatible high-priority response slot`
+        : `${selected.inspector.fullName} is a configured ${request.neighborhood} backup and the primary owner had no compatible slot`;
     const explanation = `Recommended ${selected.inspector.fullName} for the appointment because ${ownershipReason}; this ${request.urgency.replaceAll(
       "_",
       " ",

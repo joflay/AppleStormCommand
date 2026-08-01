@@ -4,7 +4,7 @@
 
 Apple Storm Command will be a local-first, deterministic Next.js prototype with two connected experiences:
 
-- `/dashboard` is the primary demo surface: a storm manager command center with 120 synthetic hurricane-wind requests, a map, an operations queue, request details, response-plan generation, approvals, overrides, impact metrics, and demo reset.
+- `/dashboard` is the primary demo surface: a storm manager command center with 90 synthetic storm requests, a map, an operations queue, request details, response-plan generation, approvals, overrides, impact metrics, and demo reset.
 - `/request` is the homeowner intake surface: a safety-forward form, optional voice-assisted field population, preliminary structured analysis, and a confirmation result that links into the new manager record.
 - `/` is a concise case-study landing page linking the two flows.
 
@@ -47,7 +47,7 @@ flowchart LR
 
 ### PostgreSQL ownership
 
-The proposed isolated schema is `apple_storm_command`. The application will own only objects inside that schema. Reset Demo will run a transaction that truncates and reseeds only application-owned tables; it will never drop the database or touch other schemas.
+The proposed isolated schema is `apple_storm_command`. The application will own only objects inside that schema. Reset Demo will run a transaction that preserves current requests and clears scheduling state inside that schema; it will never drop the database or touch other schemas.
 
 Proposed core tables:
 
@@ -75,9 +75,11 @@ The scheduling engine will be deterministic and explainable:
 3. Keep reported hazards in the contractor briefing without creating a separate
    emergency-review state or planning hold.
 4. Match property and response capabilities.
-5. Route every call to the single primary owner of its neighborhood zone.
+5. Keep every call owned by the single primary owner of its neighborhood zone.
    Allow multiple zones per inspector and backup inspectors per zone; give the
-   primary owner the first compatible scheduling opportunity.
+   primary owner the first compatible scheduling opportunity for standard and
+   low-priority calls, while high-priority calls compare qualified primary and
+   backup slots together to use the earliest response capacity.
 6. Respect inspector working windows, existing assignments, daily capacity, and homeowner availability.
 7. Prefer the qualified inspector with the lowest incremental Haversine travel distance.
 8. Preserve a travel buffer between appointments.
@@ -98,7 +100,7 @@ the request to `inspection_scheduled`.
 - Add environment validation
 - Add PostgreSQL migrations, seed/reset commands, and repository boundary
 - Define shared domain and Zod schemas
-- Add exactly 120 deterministic synthetic requests across the hardcoded
+- Add exactly 90 deterministic synthetic requests across the hardcoded
   Pearland–Manvel service area, including Sarah Mitchell. Pair synthetic caller
   identities and reports with verified public street addresses inside their
   matching focus zones.
@@ -138,7 +140,7 @@ the request to `inspection_scheduled`.
 2. The service area is the hardcoded Pearland–Manvel Storm Response Zone from
    `project.md`: Pearland ZIP code `77584` and Manvel ZIP code `77578`; center
    `29.5636, -95.3200`; zoom `12`; timezone `America/Chicago`. The active
-   zones are Southdown, Pearland Town Center, Pomona and SouthLake.
+   zones are Pearland Town Center, Pomona and SouthLake.
 3. The application uses real current time. Seed timestamps are generated relative to the current Pearland calendar date, and the response plan spans today plus the next two Pearland calendar dates, including weekends.
 4. Inspections are preferentially scheduled before an adjuster appointment when feasible, without violating urgency, availability, or capability constraints.
 5. Every appointment includes its estimated duration plus a 20-minute travel/setup buffer. Haversine distance is a ranking signal, not a road-speed estimate.
@@ -150,7 +152,7 @@ the request to `inspection_scheduled`.
 11. Contractor itinerary email is never automatic. A manager explicitly sends
     the next upcoming daily itinerary, and only active approved or overridden
     assignments are included. Each send uses a unique standalone dispatch
-    identity. `clarkkentapple820@gmail.com` is assigned to Jordan Lee for the
+    identity. `clarkkentapple820@gmail.com` is assigned to Clark Kent for the
     live delivery demonstration.
 12. Every staffed neighborhood zone has exactly one primary inspector, and all
     calls dynamically inherit that owner. Calls are never independently
@@ -184,13 +186,13 @@ priority planner; replacements still require explicit review and approval.
 
 At a standard laptop resolution, the under-three-minute path will be:
 
-1. Open `/dashboard` and show the 120-request hurricane surge, live filters,
+1. Open `/dashboard` and show the 90-request storm surge, live filters,
    map clusters, and high-priority queue.
 2. Open Sarah Mitchell and show the preliminary analysis, active leak, claim stage, and missing information.
 3. Generate the response plan and show assignment reasoning, exceptions, and simulated impact.
 4. Approve one assignment and demonstrate an override.
 5. Open `/request`, load the sample voice narrative, submit it, and jump to the new dashboard record.
-6. Reset Demo and confirm the original deterministic state.
+6. Reset Demo and confirm current requests remain while schedule assignments are cleared.
 
 ## Explicit user override
 

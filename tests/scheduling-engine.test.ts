@@ -21,8 +21,8 @@ function request(
     id: "request-1",
     confirmationNumber: "ASC-0001",
     fullName: "Test Homeowner",
-    neighborhood: "Southdown",
-    neighborhoodZoneId: "zone-southdown",
+    neighborhood: "Pomona",
+    neighborhoodZoneId: "zone-pomona",
     ownerInspectorId: "inspector-1",
     urgency: "standard",
     priorityScore: 500,
@@ -43,8 +43,8 @@ function inspector(
 ): SchedulingInspector {
   return {
     id: "inspector-1",
-    fullName: "Jordan Lee",
-    assignedZoneIds: ["zone-southdown"],
+    fullName: "Clark Kent",
+    assignedZoneIds: ["zone-pomona"],
     baseLatitude: 29.55,
     baseLongitude: -95.29,
     capabilities: ["residential_inspection"],
@@ -114,8 +114,8 @@ test("capability matching excludes an unqualified inspector", () => {
 
 test("inspectors receive recommendations only inside assigned zones", () => {
   const outsideCoverage = request({
-    neighborhood: "Pomona",
-    neighborhoodZoneId: "zone-pomona",
+    neighborhood: "SouthLake",
+    neighborhoodZoneId: "zone-southlake",
     ownerInspectorId: null,
   });
   const recommendation = generateSchedulingRecommendations(
@@ -168,6 +168,40 @@ test("the primary zone owner receives work before an available backup", () => {
 
   assert.equal(recommendation.inspectorId, "inspector-1");
   assert.match(recommendation.explanation, /primary owner/i);
+});
+
+test("high-priority work shares the earliest compatible slots with a zone backup", () => {
+  const recommendations = generateSchedulingRecommendations(
+    context(
+      [
+        request({ id: "high-one", urgency: "high", priorityScore: 900 }),
+        request({ id: "high-two", urgency: "high", priorityScore: 899 }),
+      ],
+      [
+        inspector(),
+        inspector({
+          id: "avery-patel",
+          fullName: "Avery Patel",
+          baseLatitude: 29.56,
+          baseLongitude: -95.28,
+        }),
+      ],
+    ),
+  );
+
+  assert.equal(
+    recommendations.find(({ requestId }) => requestId === "high-one")
+      ?.inspectorId,
+    "inspector-1",
+  );
+  const backupRecommendation = recommendations.find(
+    ({ requestId }) => requestId === "high-two",
+  );
+  assert.equal(backupRecommendation?.inspectorId, "avery-patel");
+  assert.match(
+    backupRecommendation?.explanation ?? "",
+    /earliest compatible high-priority response slot/i,
+  );
 });
 
 test("zone capacity is consumed in priority order", () => {

@@ -75,6 +75,13 @@ export default function HomePage() {
                 Submit storm request
               </Link>
             </div>
+            <Link
+              href="/status"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] transition hover:text-[var(--brand)]"
+            >
+              Already submitted a request? Track its status
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
 
           <div className="relative">
@@ -100,9 +107,9 @@ export default function HomePage() {
                 </div>
                 <div className="mt-8 grid grid-cols-3 gap-3">
                   {[
-                    ["120", "Requests"],
-                    ["68", "High priority"],
-                    ["4", "Inspectors"],
+                    ["90", "Requests"],
+                    ["15", "High priority"],
+                    ["6", "Inspectors"],
                   ].map(([value, label]) => (
                     <div
                       key={label}
@@ -119,7 +126,7 @@ export default function HomePage() {
                       Queue readiness
                     </span>
                     <span className="numeric text-white/45">
-                      112 / 120 eligible
+                      84 / 90 eligible
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-white/8">

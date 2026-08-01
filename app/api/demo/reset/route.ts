@@ -1,10 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 
-import {
-  insertSeedScenario,
-  truncateDemoScenario,
-} from "@/lib/db/seed";
+import { resetDemoSchedulingState } from "@/lib/db/seed";
 import { withTransaction } from "@/lib/db/pool";
 
 export const runtime = "nodejs";
@@ -13,8 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(): Promise<NextResponse> {
   try {
     const result = await withTransaction(async (client) => {
-      await truncateDemoScenario(client);
-      return insertSeedScenario(client, new Date());
+      return resetDemoSchedulingState(client);
     });
 
     revalidatePath("/");
@@ -24,6 +20,8 @@ export async function POST(): Promise<NextResponse> {
       {
         reset: true,
         requestCount: result.requestCount,
+        clearedAssignmentCount: result.clearedAssignmentCount,
+        clearedPlanCount: result.clearedPlanCount,
       },
       {
         headers: {

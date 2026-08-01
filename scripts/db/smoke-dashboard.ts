@@ -4,14 +4,14 @@ import { getDatabasePool } from "@/lib/db/pool";
 async function smokeDashboard(): Promise<void> {
   const data = await getDashboardData();
 
-  if (data.requests.length !== 120) {
+  if (data.requests.length !== 90) {
     throw new Error(
-      `Dashboard expected 120 requests, received ${data.requests.length}.`,
+      `Dashboard expected 90 requests, received ${data.requests.length}.`,
     );
   }
-  if (data.inspectors.length !== 4) {
+  if (data.inspectors.length !== 6) {
     throw new Error(
-      `Dashboard expected 4 inspectors, received ${data.inspectors.length}.`,
+      `Dashboard expected 6 inspectors, received ${data.inspectors.length}.`,
     );
   }
   if (
@@ -24,23 +24,17 @@ async function smokeDashboard(): Promise<void> {
       "Dashboard expected one seeded neighborhood zone per inspector.",
     );
   }
-  if (
-    data.inspectors.some(
-      ({ primaryZoneIds, primaryZoneNames }) =>
-        primaryZoneIds.length !== 1 || primaryZoneNames.length !== 1,
-    )
-  ) {
+  if (data.neighborhoodZones.some(({ coverageCount }) => coverageCount !== 2)) {
     throw new Error(
-      "Dashboard expected one primary owned zone per seeded inspector.",
+      "Dashboard expected two inspectors assigned to every neighborhood zone.",
     );
   }
-  if (data.neighborhoodZones.length !== 4) {
+  if (data.neighborhoodZones.length !== 3) {
     throw new Error(
-      `Dashboard expected 4 neighborhood zones, received ${data.neighborhoodZones.length}.`,
+      `Dashboard expected 3 neighborhood zones, received ${data.neighborhoodZones.length}.`,
     );
   }
   const requiredZoneNames = new Set([
-    "Southdown",
     "Pearland Town Center",
     "Pomona",
     "SouthLake",
@@ -55,7 +49,13 @@ async function smokeDashboard(): Promise<void> {
   }
   if (
     data.neighborhoodZones.some(({ name }) =>
-      ["Shadow Creek", "Silverlake", "Old Townsite", "Green Tee"].includes(
+      [
+        "Shadow Creek",
+        "Silverlake",
+        "Old Townsite",
+        "Green Tee",
+        "Southdown",
+      ].includes(
         name,
       ),
     )
@@ -99,12 +99,7 @@ async function smokeDashboard(): Promise<void> {
   if (!data.requests.some(({ fullName }) => fullName === "Sarah Mitchell")) {
     throw new Error("Dashboard data is missing Sarah Mitchell.");
   }
-  for (const zoneName of [
-    "Southdown",
-    "Pearland Town Center",
-    "Pomona",
-    "SouthLake",
-  ]) {
+  for (const zoneName of ["Pearland Town Center", "Pomona", "SouthLake"]) {
     const requestCount = data.requests.filter(
       ({ neighborhood }) => neighborhood === zoneName,
     ).length;

@@ -337,7 +337,7 @@ function ResultView({ result }: { result: IntakeResult }) {
             <div className="sm:col-span-2">
               <div className="flex flex-wrap gap-2">
                 <span className="rounded-full bg-[var(--brand-soft)] px-3 py-1.5 text-xs font-bold text-[var(--brand-dark)]">
-                  {urgencyLabel}
+                  Priority rating: {urgencyLabel}
                 </span>
                 <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
                   {stageLabel}
@@ -413,8 +413,15 @@ function ResultView({ result }: { result: IntakeResult }) {
             Return home
           </Link>
           <Link
+            href="/status"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-white"
+          >
+            Track my request
+            <ArrowRight className="size-4" />
+          </Link>
+          <Link
             href={`/dashboard?request=${encodeURIComponent(result.id)}`}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--charcoal)] px-4 text-sm font-semibold text-white"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--line-strong)] bg-white px-4 text-sm font-semibold"
           >
             Open in manager dashboard
             <ArrowRight className="size-4" />

@@ -41,20 +41,6 @@ export type NeighborhoodCluster = {
 
 export const SERVICE_AREA_NEIGHBORHOODS = [
   {
-    name: "Southdown",
-    city: "Pearland",
-    zipCodes: ["77584"],
-    latitude: 29.5744,
-    longitude: -95.3717,
-    zoneVertices: [
-      { latitude: 29.5805, longitude: -95.3839 },
-      { latitude: 29.5805, longitude: -95.359 },
-      { latitude: 29.574, longitude: -95.3578 },
-      { latitude: 29.5687, longitude: -95.364 },
-      { latitude: 29.5685, longitude: -95.3839 },
-    ],
-  },
-  {
     name: "Pearland Town Center",
     city: "Pearland",
     zipCodes: ["77584"],

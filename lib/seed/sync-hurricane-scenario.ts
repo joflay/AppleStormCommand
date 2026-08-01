@@ -35,6 +35,7 @@ type ExistingRequestRow = {
 export type HurricaneScenarioSyncResult = {
   stormEventId: string;
   removedGreenTeeRequests: number;
+  removedSouthdownRequests: number;
   addedRequests: number;
   cancelledOutOfZoneAssignments: number;
   requestsByZone: Record<string, number>;
@@ -42,15 +43,7 @@ export type HurricaneScenarioSyncResult = {
 
 const TARGET_CALLS_PER_ZONE = 30;
 
-const PRIMARY_ZONE_OWNERS = {
-  Southdown: "Avery Patel",
-  "Pearland Town Center": "Devon Brooks",
-  Pomona: "Jordan Lee",
-  SouthLake: "Maya Rodriguez",
-} as const;
-
 const ZONE_CONFIRMATION_CODES = {
-  Southdown: "SD",
   "Pearland Town Center": "PTC",
   Pomona: "POM",
   SouthLake: "SL",
@@ -131,6 +124,33 @@ async function replaceCurrentAnalysis(
   );
 }
 
+async function replaceAvailabilityWindows(
+  client: PoolClient,
+  schema: string,
+  requestId: string,
+  source: SeedRequest,
+): Promise<void> {
+  await client.query(
+    `
+      DELETE FROM ${schema}.request_availability_windows
+      WHERE request_id = $1
+    `,
+    [requestId],
+  );
+
+  for (const window of source.availabilityWindows) {
+    await client.query(
+      `
+        INSERT INTO ${schema}.request_availability_windows (
+          id, request_id, start_at, end_at, label
+        )
+        VALUES ($1, $2, $3, $4, $5)
+      `,
+      [window.id, requestId, window.startAt, window.endAt, window.label],
+    );
+  }
+}
+
 async function updateExistingRequestForHurricane(
   client: PoolClient,
   schema: string,
@@ -141,18 +161,24 @@ async function updateExistingRequestForHurricane(
     `
       UPDATE ${schema}.storm_requests
       SET
-        storm_date = $2,
-        description = $3,
-        active_interior_water_intrusion = $4,
-        missing_or_displaced_shingles = $5,
-        tree_or_structural_impact = $6,
-        temporary_protection_installed = $7,
-        priority_score = $8,
+        full_name = $2,
+        phone = $3,
+        email = $4,
+        storm_date = $5,
+        description = $6,
+        active_interior_water_intrusion = $7,
+        missing_or_displaced_shingles = $8,
+        tree_or_structural_impact = $9,
+        temporary_protection_installed = $10,
+        priority_score = $11,
         updated_at = now()
       WHERE id = $1
     `,
     [
       requestId,
+      source.fullName,
+      source.phone,
+      source.email,
       source.stormDate,
       source.description,
       source.activeInteriorWaterIntrusion,
@@ -162,6 +188,8 @@ async function updateExistingRequestForHurricane(
       source.priorityScore,
     ],
   );
+
+  await replaceAvailabilityWindows(client, schema, requestId, source);
 
   await replaceCurrentAnalysis(
     client,
@@ -302,11 +330,20 @@ export async function syncLiveHurricaneScenario(
     [event.id],
   );
 
+  const removedSouthdownResult = await client.query(
+    `
+      DELETE FROM ${schema}.storm_requests
+      WHERE storm_event_id = $1
+        AND lower(neighborhood) = lower('Southdown')
+    `,
+    [event.id],
+  );
+
   await client.query(
     `
       DELETE FROM ${schema}.neighborhood_zones
       WHERE storm_event_id = $1
-        AND lower(name) = lower('Green Tee')
+        AND lower(name) IN (lower('Green Tee'), lower('Southdown'))
     `,
     [event.id],
   );
@@ -371,6 +408,55 @@ export async function syncLiveHurricaneScenario(
     zoneRows.push({ id: zoneId, name: sourceZone.name });
   }
 
+  await client.query(
+    `
+      UPDATE ${schema}.inspectors
+      SET full_name = 'Clark Kent', initials = 'CK', updated_at = now()
+      WHERE full_name = 'Jordan Lee'
+        AND active = true
+    `,
+  );
+
+  for (const sourceInspector of scenario.inspectors) {
+    await client.query(
+      `
+        INSERT INTO ${schema}.inspectors (
+          id, full_name, initials, phone, email, base_label,
+          base_latitude, base_longitude, capabilities,
+          max_daily_appointments, accent_color
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (id) DO UPDATE
+        SET
+          full_name = EXCLUDED.full_name,
+          initials = EXCLUDED.initials,
+          phone = EXCLUDED.phone,
+          email = EXCLUDED.email,
+          base_label = EXCLUDED.base_label,
+          base_latitude = EXCLUDED.base_latitude,
+          base_longitude = EXCLUDED.base_longitude,
+          capabilities = EXCLUDED.capabilities,
+          max_daily_appointments = EXCLUDED.max_daily_appointments,
+          accent_color = EXCLUDED.accent_color,
+          active = true,
+          updated_at = now()
+      `,
+      [
+        sourceInspector.id,
+        sourceInspector.fullName,
+        sourceInspector.initials,
+        sourceInspector.phone,
+        sourceInspector.email,
+        sourceInspector.baseLabel,
+        sourceInspector.baseLatitude,
+        sourceInspector.baseLongitude,
+        sourceInspector.capabilities,
+        sourceInspector.maxDailyAppointments,
+        sourceInspector.accentColor,
+      ],
+    );
+  }
+
   const inspectorsResult = await client.query<InspectorRow>(
     `
       SELECT id, full_name
@@ -399,16 +485,22 @@ export async function syncLiveHurricaneScenario(
     [activeZoneIds],
   );
 
-  for (const [zoneName, ownerName] of Object.entries(
-    PRIMARY_ZONE_OWNERS,
-  )) {
-    const zone = zoneByName.get(zoneName);
-    const owner = inspectorByName.get(ownerName);
+  const sourceZoneById = new Map(
+    scenario.neighborhoodZones.map((zone) => [zone.id, zone]),
+  );
 
-    if (!zone || !owner) {
-      throw new Error(
-        `Cannot assign ${ownerName} as the primary owner for ${zoneName}.`,
-      );
+  for (const coverage of scenario.inspectorZoneAssignments) {
+    const sourceInspector = scenario.inspectors.find(
+      ({ id }) => id === coverage.inspectorId,
+    );
+    const sourceZone = sourceZoneById.get(coverage.neighborhoodZoneId);
+    const inspector = sourceInspector
+      ? inspectorByName.get(sourceInspector.fullName)
+      : undefined;
+    const zone = sourceZone ? zoneByName.get(sourceZone.name) : undefined;
+
+    if (!sourceInspector || !sourceZone || !inspector || !zone) {
+      throw new Error("Seed zone coverage references missing data.");
     }
 
     await client.query(
@@ -419,28 +511,46 @@ export async function syncLiveHurricaneScenario(
           assigned_by,
           is_primary
         )
-        VALUES ($1, $2, 'Storm Manager', true)
+        VALUES ($1, $2, 'Storm Manager', $3)
         ON CONFLICT (inspector_id, neighborhood_zone_id) DO UPDATE
         SET
           assigned_by = EXCLUDED.assigned_by,
-          is_primary = true
+          is_primary = EXCLUDED.is_primary
       `,
-      [owner.id, zone.id],
+      [inspector.id, zone.id, coverage.isPrimary],
     );
   }
 
   for (const sourceInspector of scenario.inspectors) {
+    const inspector = inspectorByName.get(sourceInspector.fullName);
+
+    if (!inspector) {
+      throw new Error(
+        `Cannot update ${sourceInspector.fullName} because the inspector is unavailable.`,
+      );
+    }
+
     await client.query(
       `
-        UPDATE ${schema}.inspectors
-        SET
-          capabilities = $2,
-          updated_at = now()
-        WHERE full_name = $1
-          AND active = true
+        DELETE FROM ${schema}.inspector_working_windows
+        WHERE inspector_id = $1
       `,
-      [sourceInspector.fullName, sourceInspector.capabilities],
+      [inspector.id],
     );
+
+    for (const window of scenario.workingWindows.filter(
+      ({ inspectorId }) => inspectorId === sourceInspector.id,
+    )) {
+      await client.query(
+        `
+          INSERT INTO ${schema}.inspector_working_windows (
+            id, inspector_id, start_at, end_at
+          )
+          VALUES ($1, $2, $3, $4)
+        `,
+        [window.id, inspector.id, window.startAt, window.endAt],
+      );
+    }
   }
 
   const cancelledAssignmentsResult = await client.query<{
@@ -523,6 +633,35 @@ export async function syncLiveHurricaneScenario(
     }
   }
 
+  for (const zone of zoneRows) {
+    const sourceZone = scenario.neighborhoodZones.find(
+      ({ name }) => name === zone.name,
+    );
+    const desiredInspectorIds = scenario.inspectorZoneAssignments
+      .filter(
+        ({ neighborhoodZoneId }) =>
+          neighborhoodZoneId === sourceZone?.id,
+      )
+      .map((coverage) => {
+        const sourceInspector = scenario.inspectors.find(
+          ({ id }) => id === coverage.inspectorId,
+        );
+        return sourceInspector
+          ? inspectorByName.get(sourceInspector.fullName)?.id
+          : undefined;
+      })
+      .filter((id): id is string => Boolean(id));
+
+    await client.query(
+      `
+        DELETE FROM ${schema}.inspector_zone_assignments
+        WHERE neighborhood_zone_id = $1
+          AND NOT (inspector_id = ANY($2::uuid[]))
+      `,
+      [zone.id, desiredInspectorIds],
+    );
+  }
+
   const requestsResult = await client.query<ExistingRequestRow>(
     `
       SELECT id, neighborhood, street_address, city, zip_code
@@ -557,14 +696,23 @@ export async function syncLiveHurricaneScenario(
     const zoneSourceRequests = scenario.requests.filter(
       (request) => request.neighborhood === zone.name,
     );
-    const ownerName =
-      PRIMARY_ZONE_OWNERS[
-        zone.name as keyof typeof PRIMARY_ZONE_OWNERS
-      ];
-    const owner = inspectorByName.get(ownerName);
+    const sourceZone = scenario.neighborhoodZones.find(
+      ({ name }) => name === zone.name,
+    );
+    const primaryCoverage = scenario.inspectorZoneAssignments.find(
+      (coverage) =>
+        coverage.neighborhoodZoneId === sourceZone?.id &&
+        coverage.isPrimary,
+    );
+    const primarySourceInspector = scenario.inspectors.find(
+      ({ id }) => id === primaryCoverage?.inspectorId,
+    );
+    const owner = primarySourceInspector
+      ? inspectorByName.get(primarySourceInspector.fullName)
+      : undefined;
 
     if (!owner) {
-      throw new Error(`Primary inspector ${ownerName} is unavailable.`);
+      throw new Error(`Primary inspector for ${zone.name} is unavailable.`);
     }
 
     for (const [zoneCallIndex, source] of zoneSourceRequests.entries()) {
@@ -631,6 +779,7 @@ export async function syncLiveHurricaneScenario(
   return {
     stormEventId: event.id,
     removedGreenTeeRequests: removedGreenTeeResult.rowCount ?? 0,
+    removedSouthdownRequests: removedSouthdownResult.rowCount ?? 0,
     addedRequests,
     cancelledOutOfZoneAssignments:
       cancelledAssignmentsResult.rowCount ?? 0,

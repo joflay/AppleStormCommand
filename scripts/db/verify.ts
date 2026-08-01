@@ -290,14 +290,14 @@ async function verify(): Promise<void> {
             'shadow creek',
             'silverlake',
             'old townsite',
-            'green tee'
+            'green tee',
+            'southdown'
           )
       )::text AS retired_neighborhood_zones,
       (
         SELECT count(*)
         FROM (
           VALUES
-            ('Southdown'),
             ('Pearland Town Center'),
             ('Pomona'),
             ('SouthLake')
@@ -319,7 +319,8 @@ async function verify(): Promise<void> {
           'shadow creek',
           'silverlake',
           'old townsite',
-          'green tee'
+          'green tee',
+          'southdown'
         )
       )::text AS requests_in_retired_neighborhoods,
       (
@@ -351,15 +352,15 @@ async function verify(): Promise<void> {
   const expected: Partial<Record<keyof VerificationRow, number>> = {
     active_storm_events: 1,
     non_hurricane_active_events: 0,
-    neighborhood_zones: 4,
+    neighborhood_zones: 3,
     zones_without_30_calls: 0,
     zones_missing_hurricane_damage_mix: 0,
     requests_with_hail_descriptions: 0,
-    storm_requests: 120,
-    current_analyses: 120,
-    inspectors: 4,
-    inspector_zone_assignments: 4,
-    primary_zone_owners: 4,
+    storm_requests: 90,
+    current_analyses: 90,
+    inspectors: 6,
+    inspector_zone_assignments: 6,
+    primary_zone_owners: 3,
     staffed_zones_without_primary_owner: 0,
     requests_in_unstaffed_zones: 0,
     active_zones_without_inspectors: 0,

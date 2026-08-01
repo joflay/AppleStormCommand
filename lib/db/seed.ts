@@ -244,9 +244,13 @@ export async function insertSeedScenario(
           assigned_by,
           is_primary
         )
-        VALUES ($1, $2, 'Demo Manager', true)
+        VALUES ($1, $2, 'Demo Manager', $3)
       `,
-      [coverage.inspectorId, coverage.neighborhoodZoneId],
+      [
+        coverage.inspectorId,
+        coverage.neighborhoodZoneId,
+        coverage.isPrimary,
+      ],
     );
   }
 
@@ -296,4 +300,91 @@ export async function truncateDemoScenario(client: PoolClient): Promise<void> {
       ${schema}.storm_events
     CASCADE
   `);
+}
+
+export async function resetDemoSchedulingState(
+  client: PoolClient,
+): Promise<{
+  requestCount: number;
+  clearedAssignmentCount: number;
+  clearedPlanCount: number;
+}> {
+  const environment = getDatabaseEnvironment();
+  const schema = quotePostgresIdentifier(environment.DB_SCHEMA);
+
+  const requestCountResult = await client.query<{ count: string }>(
+    `
+      SELECT count(*)::text AS count
+      FROM ${schema}.storm_requests AS request
+      INNER JOIN ${schema}.storm_events AS event
+        ON event.id = request.storm_event_id
+       AND event.status = 'active'
+    `,
+  );
+
+  await client.query(
+    `
+      UPDATE ${schema}.storm_requests
+      SET
+        stage = CASE
+          WHEN essential_information_complete
+            THEN 'intake_received'
+          ELSE 'additional_information_needed'
+        END,
+        updated_at = now()
+      WHERE stage = 'inspection_scheduled'
+    `,
+  );
+
+  await client.query(
+    `
+      UPDATE ${schema}.assignments
+      SET plan_recommendation_id = NULL
+      WHERE plan_recommendation_id IS NOT NULL
+    `,
+  );
+
+  const clearedAssignmentResult = await client.query(
+    `
+      DELETE FROM ${schema}.assignments
+      WHERE status IN ('approved', 'overridden', 'cancelled')
+    `,
+  );
+
+  await client.query(
+    `
+      DELETE FROM ${schema}.activity_events
+      WHERE event_type IN (
+        'assignment_cancelled',
+        'assignment_returned_to_planning'
+      )
+      OR (
+        event_type = 'assignment_approved'
+        AND metadata ? 'planRunId'
+      )
+    `,
+  );
+
+  const clearedPlanResult = await client.query(
+    `
+      DELETE FROM ${schema}.plan_runs
+      WHERE storm_event_id IN (
+        SELECT id
+        FROM ${schema}.storm_events
+        WHERE status = 'active'
+      )
+    `,
+  );
+
+  await client.query(
+    `
+      DELETE FROM ${schema}.itinerary_email_deliveries
+    `,
+  );
+
+  return {
+    requestCount: Number(requestCountResult.rows[0]?.count ?? 0),
+    clearedAssignmentCount: clearedAssignmentResult.rowCount ?? 0,
+    clearedPlanCount: clearedPlanResult.rowCount ?? 0,
+  };
 }

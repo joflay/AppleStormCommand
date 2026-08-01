@@ -11,6 +11,7 @@ async function syncHurricane(): Promise<void> {
       {
         storm_event_id: result.stormEventId,
         removed_green_tee_requests: result.removedGreenTeeRequests,
+        removed_southdown_requests: result.removedSouthdownRequests,
         added_requests: result.addedRequests,
         cancelled_out_of_zone_assignments:
           result.cancelledOutOfZoneAssignments,

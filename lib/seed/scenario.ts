@@ -53,6 +53,7 @@ export type SeedNeighborhoodZone = {
 export type SeedInspectorZoneAssignment = {
   inspectorId: string;
   neighborhoodZoneId: string;
+  isPrimary: boolean;
 };
 
 export type SeedAvailabilityWindow = {
@@ -245,36 +246,6 @@ const HOMEOWNER_NAMES = [
   "Ana Morales",
   "Desmond Riley",
   "Lillian Tran",
-  "Jared Matthews",
-  "Esmeralda Rios",
-  "Connor Briggs",
-  "Simone Douglas",
-  "Felix Romero",
-  "Brianna Cole",
-  "Nolan Chambers",
-  "Valeria Santos",
-  "Marcus Holloway",
-  "Jocelyn Wu",
-  "Tristan Webb",
-  "Carolina Fuentes",
-  "Damon Lowe",
-  "Helena Cross",
-  "Sebastian Mora",
-  "Arielle Banks",
-  "Mateo Silva",
-  "Nadia Pearson",
-  "Elias Ramsey",
-  "Vivian Ho",
-  "Bryan Mendez",
-  "Renata Campos",
-  "Troy McKinney",
-  "Leila Farah",
-  "Cody Brennan",
-  "Miriam Solis",
-  "Jamal Winters",
-  "Phoebe Lam",
-  "Ruben Acosta",
-  "Alana Shepard",
 ] as const;
 
 const INSURANCE_CARRIERS = [
@@ -333,7 +304,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "Two front windows shattered under wind-borne debris. Wind-driven rain entered the rooms and damaged flooring and drywall.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "unsure",
     treeImpact: false,
@@ -416,7 +387,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "Wind-driven rain caused widespread water damage across ceilings and walls in several rooms. Brown staining is still spreading.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "unsure",
     treeImpact: false,
@@ -449,7 +420,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A large portion of the roof covering peeled back in the hurricane, exposing decking. The caller still needs to provide an inspection window.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: false,
     missingShingles: "yes",
     treeImpact: false,
@@ -464,7 +435,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "Several side windows were shattered by hurricane debris. Rain entered the building and the openings remain uncovered.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "no",
     treeImpact: false,
@@ -512,7 +483,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A heavy limb punctured the roof near the rear eave. The limb is still lodged in place and water is leaking below it.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "unsure",
     treeImpact: true,
@@ -531,7 +502,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "Wind-driven rain entered through the roof and soaked attic insulation. Water staining is now visible on the ceiling below.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "unsure",
     treeImpact: false,
@@ -614,7 +585,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A roof leak is dripping near a ceiling light after wind lifted shingles. The circuit has been switched off at the breaker.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "yes",
     treeImpact: false,
@@ -633,7 +604,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A downed tree damaged the front eave and blocks the safest approach to the building. No one is beneath the tree.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: false,
     missingShingles: "unsure",
     treeImpact: true,
@@ -663,7 +634,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A skylight broke under wind-borne debris and water is entering the room below. The opening has not been covered.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "no",
     treeImpact: false,
@@ -708,7 +679,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "Wind lifted roof flashing and rain is leaking into a hallway. A ceiling stain has expanded since the storm passed.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "unsure",
     treeImpact: false,
@@ -727,7 +698,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A second-story window shattered and wind-driven rain soaked the adjacent wall, carpet, and furnishings.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "no",
     treeImpact: false,
@@ -761,7 +732,7 @@ const DAMAGE_PROFILES = [
   {
     description:
       "A large roof area is exposed after hurricane winds tore off shingles and underlayment. A temporary tarp was installed but has pulled loose.",
-    urgency: "high",
+    urgency: "standard",
     activeLeak: true,
     missingShingles: "yes",
     treeImpact: false,
@@ -953,9 +924,13 @@ function claimStatusFor(index: number): ClaimStatus {
   return statuses[index % statuses.length];
 }
 
+const CONTRACTOR_START_HOUR = 9;
+const CONTRACTOR_END_HOUR = 17;
+
 function availabilityFor(
   requestId: string,
   zoneCallIndex: number,
+  urgency: Urgency,
   today: LocalDateParts,
   referenceTime: Date,
 ): SeedAvailabilityWindow[] {
@@ -963,10 +938,19 @@ function availabilityFor(
     return [];
   }
 
+  const isHighPriority = urgency === "high";
   let dayOffset = zoneCallIndex === 0 ? 1 : zoneCallIndex % 3;
   const afternoon = zoneCallIndex === 0 || zoneCallIndex % 4 === 0;
-  const baseStartHour = afternoon ? 12 : 8 + (zoneCallIndex % 3);
-  const durationHours = afternoon ? 5 : 4;
+  const baseStartHour = isHighPriority
+    ? CONTRACTOR_START_HOUR
+    : afternoon
+      ? 12
+      : CONTRACTOR_START_HOUR + (zoneCallIndex % 3);
+  const durationHours = isHighPriority
+    ? CONTRACTOR_END_HOUR - CONTRACTOR_START_HOUR
+    : afternoon
+      ? 5
+      : 4;
   let startHour = baseStartHour;
 
   if (dayOffset === 0) {
@@ -975,7 +959,7 @@ function availabilityFor(
       localClock.hour + (localClock.minute > 0 ? 2 : 1);
     startHour = Math.max(startHour, earliestFutureHour);
 
-    if (startHour + durationHours > 18) {
+    if (startHour + durationHours > CONTRACTOR_END_HOUR) {
       dayOffset = 1;
       startHour = baseStartHour;
     }
@@ -989,9 +973,11 @@ function availabilityFor(
       id: stableUuid(`availability:${requestId}:primary`),
       startAt: localDateTimeToUtc(localDay, startHour),
       endAt: localDateTimeToUtc(localDay, endHour),
-      label: afternoon
-        ? `Afternoon, ${startHour}:00–${endHour}:00`
-        : `Morning / early afternoon, ${startHour}:00–${endHour}:00`,
+      label: isHighPriority
+        ? "Flexible daytime, 9:00 AM–5:00 PM"
+        : afternoon
+          ? `Afternoon, ${startHour}:00–${endHour}:00`
+          : `Morning / early afternoon, ${startHour}:00–${endHour}:00`,
     },
     ...(zoneCallIndex % 5 === 0 && zoneCallIndex !== 0 && dayOffset < 2
       ? [
@@ -1003,9 +989,11 @@ function availabilityFor(
             ),
             endAt: localDateTimeToUtc(
               addLocalDays(today, dayOffset + 1),
-              13,
+              isHighPriority ? CONTRACTOR_END_HOUR : 13,
             ),
-            label: "Alternate morning, 9:00 AM–1:00 PM",
+            label: isHighPriority
+              ? "Alternate daytime, 9:00 AM–5:00 PM"
+              : "Alternate morning, 9:00 AM–1:00 PM",
           },
         ]
       : []),
@@ -1086,8 +1074,8 @@ function buildInspectors(): SeedInspector[] {
   return [
     {
       id: stableUuid("inspector:jordan-lee"),
-      fullName: "Jordan Lee",
-      initials: "JL",
+      fullName: "Clark Kent",
+      initials: "CK",
       phone: "(281) 555-0101",
       email: "clarkkentapple820@gmail.com",
       baseLabel: "West Pearland",
@@ -1151,10 +1139,48 @@ function buildInspectors(): SeedInspector[] {
         "residential_inspection",
         "multifamily_inspection",
         "commercial_inspection",
+        "emergency_tarping_assessment",
         "insurance_documentation",
       ],
       maxDailyAppointments: 5,
       accentColor: "#a76819",
+    },
+    {
+      id: stableUuid("inspector:riley-chen"),
+      fullName: "Riley Chen",
+      initials: "RC",
+      phone: "(281) 555-0105",
+      email: "riley.chen@example.com",
+      baseLabel: "Central Manvel",
+      baseLatitude: 29.5342,
+      baseLongitude: -95.4004,
+      capabilities: [
+        "residential_inspection",
+        "multifamily_inspection",
+        "emergency_tarping_assessment",
+        "insurance_documentation",
+      ],
+      maxDailyAppointments: 5,
+      accentColor: "#7a4e9f",
+    },
+    {
+      id: stableUuid("inspector:casey-morgan"),
+      fullName: "Casey Morgan",
+      initials: "CM",
+      phone: "(281) 555-0106",
+      email: "casey.morgan@example.com",
+      baseLabel: "South Manvel",
+      baseLatitude: 29.5167,
+      baseLongitude: -95.3972,
+      capabilities: [
+        "residential_inspection",
+        "commercial_inspection",
+        "multifamily_inspection",
+        "emergency_tarping_assessment",
+        "insurance_documentation",
+      ],
+      maxDailyAppointments: 5,
+      accentColor: "#2f7f86",
     },
   ];
 }
@@ -1181,13 +1207,15 @@ function buildInspectorZoneAssignments(
   const zoneByName = new Map(zones.map((zone) => [zone.name, zone]));
 
   const coveragePairs = [
-    ["Jordan Lee", "Pomona"],
-    ["Maya Rodriguez", "SouthLake"],
-    ["Devon Brooks", "Pearland Town Center"],
-    ["Avery Patel", "Southdown"],
+    ["Devon Brooks", "Pearland Town Center", true],
+    ["Avery Patel", "Pearland Town Center", false],
+    ["Clark Kent", "Pomona", true],
+    ["Riley Chen", "Pomona", false],
+    ["Maya Rodriguez", "SouthLake", true],
+    ["Casey Morgan", "SouthLake", false],
   ] as const;
 
-  return coveragePairs.map(([inspectorName, zoneName]) => {
+  return coveragePairs.map(([inspectorName, zoneName, isPrimary]) => {
     const inspector = inspectorByName.get(inspectorName);
     const zone = zoneByName.get(zoneName);
 
@@ -1200,6 +1228,7 @@ function buildInspectorZoneAssignments(
     return {
       inspectorId: inspector.id,
       neighborhoodZoneId: zone.id,
+      isPrimary,
     };
   });
 }
@@ -1232,7 +1261,9 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
       throw new Error("Seed zone ownership references missing data.");
     }
 
-    zoneOwnerByName.set(zone.name, inspector);
+    if (coverage.isPrimary) {
+      zoneOwnerByName.set(zone.name, inspector);
+    }
   }
 
   const expectedRequestCount =
@@ -1251,8 +1282,8 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
           `working-window:${inspector.id}:${formatDateOnly(date)}`,
         ),
         inspectorId: inspector.id,
-        startAt: localDateTimeToUtc(date, 8),
-        endAt: localDateTimeToUtc(date, 18),
+        startAt: localDateTimeToUtc(date, CONTRACTOR_START_HOUR),
+        endAt: localDateTimeToUtc(date, CONTRACTOR_END_HOUR),
       };
     }),
   );
@@ -1292,6 +1323,7 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
     const availabilityWindows = availabilityFor(
       id,
       zoneCallIndex,
+      profile.urgency,
       today,
       referenceTime,
     );
@@ -1330,7 +1362,8 @@ export function buildSeedScenario(referenceTime = new Date()): SeedScenario {
             "Manager-approved synthetic seed assignment retained for route-capacity context.",
         }
       : null;
-    const effectiveAvailabilityWindows = assignment
+    const effectiveAvailabilityWindows =
+      assignment && profile.urgency !== "high"
       ? [
           {
             id: stableUuid(`availability:${id}:confirmed`),

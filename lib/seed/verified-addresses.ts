@@ -41,7 +41,7 @@ function verifiedAddress(
  * The 2026 hurricane expansion was selected from the official Brazoria County
  * public-safety address-point layer and checked against each zone polygon.
  */
-export const VERIFIED_ZONE_ADDRESSES = {
+const ALL_VERIFIED_ZONE_ADDRESSES = {
   Southdown: [
     verifiedAddress(
       "827 North Wellsford Drive",
@@ -910,6 +910,12 @@ export const VERIFIED_ZONE_ADDRESSES = {
       -95.39037058181208,
     ),
   ],
+} as const;
+
+export const VERIFIED_ZONE_ADDRESSES = {
+  "Pearland Town Center": ALL_VERIFIED_ZONE_ADDRESSES["Pearland Town Center"],
+  Pomona: ALL_VERIFIED_ZONE_ADDRESSES.Pomona,
+  SouthLake: ALL_VERIFIED_ZONE_ADDRESSES.SouthLake,
 } as const satisfies Record<
   ServiceAreaNeighborhoodName,
   readonly VerifiedServiceAddress[]

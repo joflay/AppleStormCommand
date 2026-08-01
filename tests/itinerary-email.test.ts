@@ -9,7 +9,7 @@ function itinerary(): InspectorItinerary {
   return {
     inspector: {
       id: "9f9bcbbd-192c-4fca-bb5f-af278e2a5f91",
-      fullName: "Jordan Lee",
+      fullName: "Clark Kent",
       email: "clarkkentapple820@gmail.com",
     },
     stormEvent: {
@@ -34,7 +34,7 @@ function itinerary(): InspectorItinerary {
         city: "Pearland",
         state: "TX",
         zipCode: "77584",
-        neighborhood: "Southdown",
+        neighborhood: "Pomona",
         latitude: 29.56,
         longitude: -95.32,
         propertyType: "residential",
@@ -58,7 +58,7 @@ test("contractor itinerary email includes approved stop details", () => {
   assert.match(email.subject, /Thursday, July 30, 2026 itinerary/);
   assert.match(email.text, /9:00 AM CDT–10:00 AM CDT/);
   assert.match(email.text, /123 Main Street, Pearland, TX 77584/);
-  assert.match(email.text, /Hello Jordan Lee/);
+  assert.match(email.text, /Hello Clark Kent/);
   assert.match(email.html, /Open map/);
   assert.match(email.html, /Active leak:<\/strong> Reported/);
 });
@@ -87,10 +87,10 @@ test("each itinerary dispatch can use a standalone email subject", () => {
   assert.match(first.html, /Dispatch reference: A1B2C3D4/);
 });
 
-test("the deliverable contractor email is assigned to Jordan Lee", () => {
-  const jordan = buildSeedScenario(
+test("the deliverable contractor email is assigned to Clark Kent", () => {
+  const clark = buildSeedScenario(
     new Date("2026-07-30T15:00:00.000Z"),
-  ).inspectors.find(({ fullName }) => fullName === "Jordan Lee");
+  ).inspectors.find(({ fullName }) => fullName === "Clark Kent");
 
-  assert.equal(jordan?.email, "clarkkentapple820@gmail.com");
+  assert.equal(clark?.email, "clarkkentapple820@gmail.com");
 });

@@ -20,7 +20,6 @@ import {
   Search,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   UsersRound,
   X,
 } from "lucide-react";
@@ -51,7 +50,10 @@ import type {
   DashboardNeighborhoodZone,
   DashboardRequest,
 } from "@/lib/dashboard/types";
-import type { DraftResponsePlan } from "@/lib/scheduling/plan-types";
+import type {
+  DraftPlanRecommendation,
+  DraftResponsePlan,
+} from "@/lib/scheduling/plan-types";
 import { cn } from "@/lib/utils";
 
 type SortKey =
@@ -86,6 +88,8 @@ const initialFilters: FilterState = {
   unscheduledOnly: false,
 };
 
+const INSPECTOR_CAPACITY_HORIZON_DAYS = 3;
+
 function formatServiceDateKey(value: string): string {
   const [year, month, day] = value.split("-").map(Number);
 
@@ -95,6 +99,32 @@ function formatServiceDateKey(value: string): string {
     month: "short",
     day: "numeric",
   }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+}
+
+function formatPlanDateKey(value: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(value));
+}
+
+function formatPlanDate(value: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(value));
+}
+
+function formatPlanTime(value: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(value));
 }
 
 function RequestPlanPanel({
@@ -126,7 +156,17 @@ function RequestPlanPanel({
   } | null>(null);
   const [overridePending, setOverridePending] = useState(false);
   const scheduled = plan.recommendations.filter(
-    ({ status }) => status !== "exception",
+    (recommendation): recommendation is DraftPlanRecommendation & {
+      inspectorId: string;
+      startAt: string;
+      endAt: string;
+    } =>
+      recommendation.status !== "exception" &&
+      Boolean(
+        recommendation.inspectorId &&
+          recommendation.startAt &&
+          recommendation.endAt,
+      ),
   );
   const exceptions = plan.recommendations.filter(
     ({ status }) => status === "exception",
@@ -134,13 +174,41 @@ function RequestPlanPanel({
   const pendingRecommendations = scheduled.filter(
     ({ status }) => status === "recommended",
   );
+  const confirmedRecommendations = scheduled.filter(
+    ({ status }) => status === "approved",
+  );
+  const scheduleGroups = inspectors.map((inspector) => {
+    const recommendations = scheduled
+      .filter(({ inspectorId }) => inspectorId === inspector.id)
+      .sort(
+        (left, right) =>
+          new Date(left.startAt).getTime() -
+          new Date(right.startAt).getTime(),
+      );
+    const byDate = new Map<string, typeof recommendations>();
+
+    for (const recommendation of recommendations) {
+      const dateKey = formatPlanDateKey(recommendation.startAt, timeZone);
+      const dateRecommendations = byDate.get(dateKey) ?? [];
+      dateRecommendations.push(recommendation);
+      byDate.set(dateKey, dateRecommendations);
+    }
+
+    return {
+      inspector,
+      recommendations,
+      days: [...byDate.entries()].sort(([left], [right]) =>
+        left.localeCompare(right),
+      ),
+    };
+  });
 
   async function approve(recommendationId?: string) {
     const approvalLabel = recommendationId ?? "full-plan";
     if (
       !recommendationId &&
       !window.confirm(
-        `Approve all ${pendingRecommendations.length} reviewed recommendations and create their inspection assignments?`,
+        `Approve all ${pendingRecommendations.length} appointments and create their inspection assignments?`,
       )
     ) {
       return;
@@ -201,33 +269,60 @@ function RequestPlanPanel({
 
   return (
     <div className="fixed inset-0 z-[1200] overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-[2px] sm:p-6">
-      <section className="mx-auto min-h-[calc(100vh-1.5rem)] max-w-6xl overflow-hidden rounded-2xl border border-white/60 bg-[var(--background)] shadow-2xl sm:min-h-0">
+      <section className="mx-auto min-h-[calc(100vh-1.5rem)] max-w-7xl overflow-hidden rounded-2xl border border-white/60 bg-[var(--background)] shadow-2xl sm:min-h-0">
         <header className="border-b border-[var(--line)] bg-white px-5 py-4 sm:px-6">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--brand)]">
-                <Sparkles className="size-4" />
-                Draft response plan
+                <CalendarClock className="size-4" />
+                Contractor schedule review
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-0.035em]">
-                Manager review required
+                Confirm the response schedule
               </h2>
               <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                Generated {formatDateTime(plan.generatedAt, timeZone)}
+                Generated {formatDateTime(plan.generatedAt, timeZone)} ·{" "}
+                {scheduled.length} appointments across{" "}
+                {scheduleGroups.filter(
+                  ({ recommendations }) => recommendations.length > 0,
+                ).length}{" "}
+                contractors
               </p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Primary zone owners receive high → standard → low work first;
-                backups are used only when the owner has no compatible slot.
+                Review each contractor&apos;s route by day, adjust a draft when
+                needed, then confirm the appointments that should become
+                manager-approved assignments.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close response plan"
-              className="grid size-10 place-items-center rounded-xl border border-[var(--line)] bg-white text-slate-600 hover:bg-slate-50"
-            >
-              <X className="size-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              {pendingRecommendations.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void approve()}
+                  disabled={approvalId !== null}
+                  aria-label={`Approve all ${pendingRecommendations.length} appointments`}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-[var(--brand-dark)] disabled:opacity-50"
+                >
+                  {approvalId === "full-plan" ? (
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                  ) : (
+                    <CalendarCheck2 className="size-3.5" />
+                  )}
+                  <span>Approve all</span>
+                  <span className="rounded-full bg-white/15 px-1.5 py-0.5 numeric text-[10px]">
+                    {pendingRecommendations.length}
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close response plan"
+                className="grid size-10 place-items-center rounded-xl border border-[var(--line)] bg-white text-slate-600 hover:bg-slate-50"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
           </div>
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             <ShieldAlert className="mt-0.5 size-5 shrink-0" />
@@ -244,14 +339,19 @@ function RequestPlanPanel({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
               [
-                plan.metrics.unscheduledBefore,
-                "Unscheduled before",
-                Inbox,
+                pendingRecommendations.length,
+                "Ready to confirm",
+                CalendarCheck2,
               ],
               [
-                plan.metrics.unscheduledAfterApproval,
-                "Would remain unscheduled",
-                HelpCircle,
+                confirmedRecommendations.length,
+                "Already confirmed",
+                CalendarCheck2,
+              ],
+              [
+                exceptions.length,
+                "Needs attention",
+                AlertTriangle,
               ],
               [
                 plan.metrics.highPriorityScheduled,
@@ -302,19 +402,165 @@ function RequestPlanPanel({
             })}
           </div>
 
+          <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+            <div className="flex flex-col gap-3 border-b border-[var(--line)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="flex items-center gap-2 font-semibold">
+                  <UsersRound className="size-4 text-[var(--brand)]" />
+                  Contractor schedule board
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                  Every active contractor is shown below. Review each route in
+                  time order before confirming appointments.
+                </p>
+              </div>
+              <span className="w-fit rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-dark)]">
+                {pendingRecommendations.length} ready ·{" "}
+                {confirmedRecommendations.length} confirmed
+              </span>
+            </div>
+            <div className="grid gap-4 p-4 xl:grid-cols-2">
+              {scheduleGroups.map(({ inspector, recommendations, days }) => (
+                <article
+                  key={inspector.id}
+                  className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-muted)]"
+                >
+                  <header className="flex items-center gap-3 border-b border-[var(--line)] bg-white px-4 py-3">
+                    <span
+                      className="grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+                      style={{ backgroundColor: inspector.accentColor }}
+                    >
+                      {inspector.initials}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">
+                        {inspector.fullName}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                        {inspector.zoneNames.length > 0
+                          ? inspector.zoneNames.join(" · ")
+                          : "No zone coverage"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="numeric text-sm font-bold">
+                        {recommendations.length} stops
+                      </p>
+                      <p className="text-[10px] text-[var(--ink-muted)]">
+                        {inspector.maxDailyAppointments}/day max
+                      </p>
+                    </div>
+                  </header>
+                  {days.length > 0 ? (
+                    <div className="space-y-3 p-3">
+                      {days.map(([dateKey, dateRecommendations]) => (
+                        <div
+                          key={dateKey}
+                          className="overflow-hidden rounded-lg border border-[var(--line)] bg-white"
+                        >
+                          <div className="border-b border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                              {formatPlanDate(
+                                dateRecommendations[0]!.startAt,
+                                timeZone,
+                              )}
+                            </p>
+                          </div>
+                          <div className="divide-y divide-[var(--line)]">
+                            {dateRecommendations.map((recommendation) => (
+                              <div
+                                key={recommendation.id}
+                                className="grid gap-3 p-3 sm:grid-cols-[90px_minmax(0,1fr)_110px]"
+                              >
+                                <div>
+                                  <p className="text-xs font-bold">
+                                    {formatPlanTime(
+                                      recommendation.startAt,
+                                      timeZone,
+                                    )}
+                                  </p>
+                                  <p className="mt-0.5 text-[10px] text-[var(--ink-muted)]">
+                                    to{" "}
+                                    {formatPlanTime(
+                                      recommendation.endAt,
+                                      timeZone,
+                                    )}
+                                  </p>
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="numeric text-[10px] font-bold text-[var(--brand)]">
+                                      {recommendation.confirmationNumber}
+                                    </p>
+                                    <UrgencyBadge
+                                      urgency={recommendation.urgency}
+                                      compact
+                                    />
+                                  </div>
+                                  <p className="mt-1 truncate text-sm font-semibold">
+                                    {recommendation.customerName}
+                                  </p>
+                                  <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                                    {recommendation.neighborhood} ·{" "}
+                                    {recommendation.incrementalMiles?.toFixed(
+                                      1,
+                                    )}{" "}
+                                    route mi
+                                  </p>
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                  {recommendation.status === "approved" ? (
+                                    <span className="inline-flex min-h-8 items-center justify-center gap-1 rounded-lg bg-emerald-100 px-2 text-[10px] font-bold text-emerald-800">
+                                      <CalendarCheck2 className="size-3" />
+                                      Confirmed
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void approve(recommendation.id)
+                                      }
+                                      disabled={approvalId !== null}
+                                      className="inline-flex min-h-8 items-center justify-center gap-1 rounded-lg bg-[var(--charcoal)] px-2 text-[10px] font-bold text-white disabled:opacity-50"
+                                    >
+                                      {approvalId === recommendation.id ? (
+                                        <LoaderCircle className="size-3 animate-spin" />
+                                      ) : (
+                                        <CalendarCheck2 className="size-3" />
+                                      )}
+                                      Confirm
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="p-5 text-center text-xs text-[var(--ink-muted)]">
+                      No appointments in this draft.
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+
           <div className="mt-6 grid gap-5 xl:grid-cols-[1fr_360px]">
             <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
               <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
                 <div>
                   <h3 className="font-semibold">
-                    Recommended inspection slots
+                    Detailed recommendation review
                   </h3>
                   <p className="text-xs text-[var(--ink-muted)]">
-                    {scheduled.length} reviewable recommendations
+                    {scheduled.length} recommendations in the draft
                   </p>
                 </div>
                 <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-dark)]">
-                  Draft
+                  Detail view
                 </span>
               </div>
               <div className="divide-y divide-[var(--line)]">
@@ -486,7 +732,7 @@ function RequestPlanPanel({
                           ) : (
                             <CalendarCheck2 className="size-3" />
                           )}
-                          Approve &amp; assign
+                          Confirm appointment
                         </button>
                       )}
                     </div>
@@ -530,8 +776,8 @@ function RequestPlanPanel({
 
           <div className="mt-5 flex items-center justify-end gap-3 rounded-xl border border-[var(--line)] bg-white p-4">
             <p className="mr-auto max-w-xl text-xs leading-5 text-[var(--ink-muted)]">
-              Approval controls will create assignments only after the manager
-              completes review. Generating this draft changed no request.
+              Confirming a schedule creates the assignment and updates the
+              request status. Generating this draft changed no request.
             </p>
             <button
               type="button"
@@ -552,7 +798,7 @@ function RequestPlanPanel({
                 ) : (
                   <CalendarCheck2 className="size-4" />
                 )}
-                Approve reviewed plan &amp; assign
+                Approve all {pendingRecommendations.length} appointments
               </button>
             ) : null}
           </div>
@@ -1114,7 +1360,7 @@ export function DashboardShell({
   function resetDemo() {
     if (
       !window.confirm(
-        "Reset all synthetic requests, neighborhood zones, approved demo assignments, draft plans, and metrics to the original scenario?",
+        "Reset the schedule assignments and response plans while keeping all current requests?",
       )
     ) {
       return;
@@ -1161,7 +1407,20 @@ export function DashboardShell({
     }
 
     if (!recommendationId) {
-      window.location.reload();
+      setPlan((current) =>
+        current
+          ? {
+              ...current,
+              recommendations: current.recommendations.map(
+                (recommendation) =>
+                  recommendation.status === "recommended"
+                    ? { ...recommendation, status: "approved" }
+                    : recommendation,
+              ),
+            }
+          : current,
+      );
+      router.refresh();
       return;
     }
 
@@ -1264,15 +1523,14 @@ export function DashboardShell({
     <div className="min-h-screen bg-[var(--background)]">
       <header className="sticky top-0 z-[800] border-b border-[var(--line)] bg-white/92 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1700px] items-center gap-4 px-4 sm:px-6">
-          <StormCommandMark />
+          <StormCommandMark showIcon={false} />
           <div className="hidden h-7 w-px bg-[var(--line)] lg:block" />
           <div className="hidden min-w-0 lg:block">
             <p className="truncate text-xs font-semibold">
-              {initialData.stormEvent.name}
+              Storm operations
             </p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[var(--ink-muted)]">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              {initialData.stormEvent.marketName} · Live posture
+            <p className="mt-0.5 text-[10px] text-[var(--ink-muted)]">
+              {initialData.stormEvent.marketName} · Active service area
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -1332,7 +1590,7 @@ export function DashboardShell({
               Storm manager command center
             </h1>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">
-              Real-time hurricane response posture across active neighborhood
+              Real-time storm response posture across active neighborhood
               zones in Pearland ZIP 77584 and Manvel ZIP 77578.
             </p>
           </div>
@@ -1341,11 +1599,11 @@ export function DashboardShell({
           </p>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-7">
           <MetricCard
             label="Incoming requests"
             value={metrics.totalRequests}
-            detail="Synthetic storm surge"
+            detail="Synthetic storm requests"
             icon={Inbox}
           />
           <MetricCard
@@ -1356,24 +1614,10 @@ export function DashboardShell({
             tone="warning"
           />
           <MetricCard
-            label="Unstaffed zones"
-            value={unstaffedZoneCount}
-            detail="Calls inherit zone ownership"
-            icon={MapPinned}
-            tone={unstaffedZoneCount === 0 ? "success" : "warning"}
-          />
-          <MetricCard
             label="High priority"
             value={metrics.highPriorityCases}
             detail={`${initialData.urgencyCounts.high} high-priority reports`}
             icon={AlertTriangle}
-            tone="danger"
-          />
-          <MetricCard
-            label="Active leaks"
-            value={metrics.activeLeakReports}
-            detail="Reported by homeowners"
-            icon={Droplets}
             tone="danger"
           />
           <MetricCard
@@ -1464,7 +1708,7 @@ export function DashboardShell({
                   Inspector capacity
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                  Next approved route / daily limit · calls inherit zone owners
+                  Upcoming three-day capacity · calls inherit zone owners
                 </p>
               </div>
               <div className="divide-y divide-[var(--line)] xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain">
@@ -1475,9 +1719,11 @@ export function DashboardShell({
                           inspector.nextItineraryServiceDate,
                         )
                       : null;
+                  const horizonCapacity =
+                    inspector.maxDailyAppointments *
+                    INSPECTOR_CAPACITY_HORIZON_DAYS;
                   const utilization = Math.round(
-                    (inspector.nextItineraryStopCount /
-                      inspector.maxDailyAppointments) *
+                    (inspector.upcomingScheduled / horizonCapacity) *
                       100,
                   );
                   const itineraryNotice =
@@ -1501,8 +1747,7 @@ export function DashboardShell({
                             {inspector.fullName}
                           </p>
                           <p className="numeric text-xs font-bold">
-                            {inspector.nextItineraryStopCount}/
-                            {inspector.maxDailyAppointments}
+                            {inspector.upcomingScheduled}/{horizonCapacity}
                           </p>
                         </div>
                         <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
@@ -1510,7 +1755,7 @@ export function DashboardShell({
                         </p>
                         <p className="mt-0.5 text-[10px] font-semibold text-slate-600">
                           {nextRouteLabel
-                            ? `${nextRouteLabel} route · ${inspector.upcomingScheduled} approved upcoming`
+                            ? `${nextRouteLabel} route · ${inspector.nextItineraryStopCount} next-day stops`
                             : "No upcoming approved route"}
                         </p>
                         <p className="mt-0.5 text-[10px] font-semibold text-slate-600">
@@ -1910,6 +2155,7 @@ export function DashboardShell({
                     "Customer / property",
                     "Neighborhood",
                     "Urgency",
+                    "Priority",
                     "Leak",
                     "Claim stage",
                     "Availability",
@@ -1954,6 +2200,14 @@ export function DashboardShell({
                         urgency={request.analysis.urgency}
                         compact
                       />
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <p className="numeric font-bold text-slate-800">
+                        {request.priorityScore}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-[var(--ink-muted)]">
+                        / 1000 score
+                      </p>
                     </td>
                     <td className="px-4 py-3.5">
                       {request.analysis.activeLeak ? (

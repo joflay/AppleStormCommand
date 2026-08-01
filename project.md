@@ -22,7 +22,7 @@ The application has two connected interfaces:
 1. **Homeowner Intake Portal**
 2. **Storm Manager Command Center**
 
-The central demo should show 120 chaotic post-hurricane requests being transformed into a prioritized, geographically organized inspection plan.
+The central demo should show 90 chaotic post-storm requests being transformed into a prioritized, geographically organized inspection plan.
 
 ## 3. Technology stack
 
@@ -267,16 +267,14 @@ Service-area configuration:
 
 Initial neighborhood focus zones:
 
-- Southdown
 - Pearland Town Center
 - Pomona
 - SouthLake
 
-Each staffed neighborhood zone has exactly one primary inspector. Every call
-inside that zone automatically inherits the primary owner; calls are not
-assigned independently. A zone may also have backup coverage for reviewed
-appointment overrides. If no primary inspector exists, represent the zone—not
-each call inside it—as unstaffed.
+Each staffed neighborhood zone has exactly one primary inspector and one backup
+inspector. Every call inside that zone automatically inherits the primary
+owner; calls are not assigned independently. If no primary inspector exists,
+represent the zone—not each call inside it—as unstaffed.
 
 
 Use different marker colors for:
@@ -370,7 +368,7 @@ Use deterministic, explainable scheduling logic—not an LLM—to generate the s
 
 ### Inspectors
 
-Seed at least four fictional inspectors with:
+Seed six fictional inspectors with:
 
 * Name
 * Home/base location
@@ -396,9 +394,10 @@ A reasonable heuristic is sufficient:
 3. Group requests geographically.
 4. Match capability requirements.
 5. Respect homeowner availability.
-6. Give the neighborhood zone’s primary inspector the first compatible slot.
-7. Use a configured zone backup only when the primary owner has no compatible
-   capability or appointment slot.
+6. Keep call ownership with the neighborhood zone’s primary inspector. Give
+   that owner the first compatible slot for standard and low-priority calls.
+7. For high-priority calls, compare compatible primary and backup slots together
+   so the earliest response capacity is used and high-priority work is shared.
 8. Minimize travel distance within each inspector’s route.
 9. Leave requests without a compatible appointment in an exception queue.
 
@@ -408,7 +407,7 @@ Use the Haversine formula for approximate travel distance. Exact real-world rout
 
 For every recommendation, display an explanation such as:
 
-> Assigned to Jordan Lee because this request is high priority, falls within the homeowner’s availability, requires residential storm-inspection capability, and is 0.8 miles from Jordan’s preceding appointment.
+> Assigned to Clark Kent because this request is high priority, falls within the homeowner’s availability, requires residential storm-inspection capability, and is 0.8 miles from Clark’s preceding appointment.
 
 ### Manager controls
 
@@ -442,7 +441,7 @@ Only stages one through three need complete interactive functionality. Later sta
 
 ## 10. Synthetic data
 
-Generate exactly 120 realistic synthetic hurricane-wind requests: 30 in each
+Generate exactly 90 realistic synthetic storm requests: 30 in each
 active neighborhood zone.
 
 Requirements:
@@ -526,14 +525,15 @@ Use this label in the footer:
 
 ## 13. Demo reset
 
-Add a visible “Reset Demo” control that restores:
+Add a visible “Reset Demo” control that preserves the current requests and
+clears:
 
-* Original 120 seeded requests
-* Original inspector assignments
-* Original unscheduled queue
-* Original simulated metrics
+* Active and cancelled schedule assignments
+* Response-plan drafts and recommendations
+* Assignment activity and itinerary delivery records
 
-The demo must produce the same results consistently after reset.
+The demo should return to a clean scheduling state without changing request
+data or inspector/zone coverage.
 
 ## 14. Reliability requirements
 
@@ -583,7 +583,7 @@ Before declaring completion:
 * Confirm high-priority requests are scheduled first
 * Confirm incomplete requests enter the exception queue
 * Confirm map markers open the correct records
-* Confirm Reset Demo restores the initial state
+* Confirm Reset Demo keeps current requests and clears schedule assignments
 * Confirm the primary flow works at a standard laptop resolution
 
 ## 17. Acceptance criteria
@@ -594,7 +594,7 @@ The prototype is complete when:
 2. Voice or text input can be converted into structured intake information.
 3. The request receives a preliminary AI summary and urgency classification.
 4. The new request appears on the manager map and in the queue.
-5. The dashboard contains exactly 120 synthetic hurricane-wind requests, 30
+5. The dashboard contains exactly 90 synthetic storm requests, 30
    in each active neighborhood zone.
 6. The manager can generate an inspection-response plan.
 7. Assignments account for priority, location, availability and inspector capability.

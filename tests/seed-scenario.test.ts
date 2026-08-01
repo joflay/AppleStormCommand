@@ -6,10 +6,9 @@ import { buildSeedScenario } from "@/lib/seed/scenario";
 
 const referenceTime = new Date("2026-07-31T16:00:00.000Z");
 
-test("hurricane seed has four staffed zones with 30 exact-address calls each", () => {
+test("storm seed has three staffed zones with 30 exact-address calls each", () => {
   const scenario = buildSeedScenario(referenceTime);
   const expectedZones = [
-    "Southdown",
     "Pearland Town Center",
     "Pomona",
     "SouthLake",
@@ -24,8 +23,18 @@ test("hurricane seed has four staffed zones with 30 exact-address calls each", (
     scenario.neighborhoodZones.map(({ name }) => name),
     expectedZones,
   );
-  assert.equal(scenario.requests.length, 120);
-  assert.equal(scenario.inspectorZoneAssignments.length, 4);
+  assert.equal(scenario.requests.length, 90);
+  assert.equal(scenario.inspectors.length, 6);
+  assert.equal(scenario.inspectorZoneAssignments.length, 6);
+  assert.equal(
+    scenario.inspectors.find(({ fullName }) => fullName === "Clark Kent")
+      ?.email,
+    "clarkkentapple820@gmail.com",
+  );
+  assert.equal(
+    scenario.requests.some(({ neighborhood }) => neighborhood === "Southdown"),
+    false,
+  );
 
   const addressKeys = new Set<string>();
 
@@ -42,7 +51,7 @@ test("hurricane seed has four staffed zones with 30 exact-address calls each", (
     assert.equal(
       requests.filter(({ analysis }) => analysis.urgency === "high")
         .length,
-      17,
+      5,
     );
     assert.equal(
       requests.filter(
@@ -104,16 +113,62 @@ test("seed ownership follows the live primary-zone assignments", () => {
     scenario.neighborhoodZones.map((zone) => [zone.id, zone.name]),
   );
   const ownerByZone = Object.fromEntries(
-    scenario.inspectorZoneAssignments.map((coverage) => [
-      zoneById.get(coverage.neighborhoodZoneId),
-      inspectorById.get(coverage.inspectorId),
-    ]),
+    scenario.inspectorZoneAssignments
+      .filter(({ isPrimary }) => isPrimary)
+      .map((coverage) => [
+        zoneById.get(coverage.neighborhoodZoneId),
+        inspectorById.get(coverage.inspectorId),
+      ]),
   );
 
   assert.deepEqual(ownerByZone, {
-    Southdown: "Avery Patel",
     "Pearland Town Center": "Devon Brooks",
-    Pomona: "Jordan Lee",
+    Pomona: "Clark Kent",
     SouthLake: "Maya Rodriguez",
   });
+
+  for (const zone of scenario.neighborhoodZones) {
+    assert.equal(
+      scenario.inspectorZoneAssignments.filter(
+        ({ neighborhoodZoneId }) => neighborhoodZoneId === zone.id,
+      ).length,
+      2,
+    );
+  }
+});
+
+test("high-priority calls and contractors use broad 9-to-5 planning windows", () => {
+  const scenario = buildSeedScenario(referenceTime);
+  const getLocalHour = (date: Date): number =>
+    Number(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: scenario.stormEvent.timezone,
+        hour: "numeric",
+        hourCycle: "h23",
+      }).format(date),
+    );
+  const openHighPriorityRequests = scenario.requests.filter(
+    (request) =>
+      request.analysis.urgency === "high" &&
+      request.essentialInformationComplete &&
+      !request.assignment,
+  );
+
+  assert.ok(openHighPriorityRequests.length > 0);
+  for (const request of openHighPriorityRequests) {
+    assert.ok(
+      request.availabilityWindows.some(
+        (window) =>
+          getLocalHour(window.startAt) === 9 &&
+          getLocalHour(window.endAt) === 17 &&
+          window.endAt.getTime() - window.startAt.getTime() >=
+            8 * 60 * 60_000,
+      ),
+    );
+  }
+
+  for (const window of scenario.workingWindows) {
+    assert.equal(getLocalHour(window.startAt), 9);
+    assert.equal(getLocalHour(window.endAt), 17);
+  }
 });
