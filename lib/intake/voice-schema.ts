@@ -22,7 +22,7 @@ export const voiceIntakePatchSchema = z.object({
   city: z.enum(["Pearland", "Manvel"]).nullable(),
   zipCode: z.string().nullable(),
   propertyType: propertyTypeSchema.nullable(),
-  stormDate: z.string().nullable(),
+  availabilityPreference: z.enum(["custom", "next_available"]).nullable(),
   description: z.string().nullable(),
   activeInteriorWaterIntrusion: triStateSchema.nullable(),
   missingOrDisplacedShingles: triStateSchema.nullable(),
@@ -32,7 +32,6 @@ export const voiceIntakePatchSchema = z.object({
   insuranceCarrier: z.string().nullable(),
   claimStatus: claimStatusSchema.nullable(),
   claimNumber: z.string().nullable(),
-  adjusterAppointmentLocal: z.string().nullable(),
   preferredCommunication: communicationPreferenceSchema.nullable(),
 });
 

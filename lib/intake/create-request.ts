@@ -16,6 +16,7 @@ import {
 import {
   addCalendarDays,
   dateKeyInTimeZone,
+  timeKeyInTimeZone,
 } from "@/lib/domain/time";
 import { getDatabaseEnvironment } from "@/lib/env";
 import { geocodeExactAddress } from "@/lib/intake/address-geocoding";
@@ -106,6 +107,29 @@ function assertAvailabilityHorizon(
         "Inspection availability must begin in the future.",
       );
     }
+
+    const startTime = timeKeyInTimeZone(
+      startAt,
+      PEARLAND_SERVICE_AREA.timezone,
+    );
+    const endTime = timeKeyInTimeZone(
+      new Date(window.endAt),
+      PEARLAND_SERVICE_AREA.timezone,
+    );
+    const endDateKey = dateKeyInTimeZone(
+      new Date(window.endAt),
+      PEARLAND_SERVICE_AREA.timezone,
+    );
+
+    if (
+      startTime < "09:00" ||
+      endTime > "17:00" ||
+      endDateKey !== dateKey
+    ) {
+      throw new Error(
+        "Inspection availability must be within the 9:00 AM–5:00 PM service window.",
+      );
+    }
   }
 }
 
@@ -148,9 +172,9 @@ export async function createStormRequest(input: {
   );
 
   await withTransaction(async (client) => {
-    const eventResult = await client.query<{ id: string }>(
+    const eventResult = await client.query<{ id: string; occurred_on: string }>(
       `
-        SELECT id
+        SELECT id, occurred_on
         FROM ${schema}.storm_events
         WHERE status = 'active'
         ORDER BY created_at DESC
@@ -221,7 +245,7 @@ export async function createStormRequest(input: {
         INSERT INTO ${schema}.storm_requests (
           id, confirmation_number, storm_event_id, full_name, phone, email,
           street_address, city, state, zip_code, neighborhood, latitude,
-          longitude, property_type, storm_date, description,
+          longitude, property_type, availability_preference, storm_date, description,
           active_interior_water_intrusion, missing_or_displaced_shingles,
           tree_or_structural_impact, temporary_protection_installed,
           insurance_carrier, claim_status, claim_number,
@@ -232,13 +256,13 @@ export async function createStormRequest(input: {
         VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11, $12,
-          $13, $14, $15, $16,
-          $17, $18,
-          $19, $20,
-          $21, $22, $23,
-          $24, $25, $26,
-          $27, $28,
-          $29, $29
+          $13, $14, $15, $16, $17,
+          $18, $19,
+          $20, $21,
+          $22, $23, $24,
+          $25, $26, $27,
+          $28, $29,
+          $30, $30
         )
       `,
       [
@@ -256,7 +280,8 @@ export async function createStormRequest(input: {
         location.latitude,
         location.longitude,
         input.submission.propertyType,
-        input.submission.stormDate,
+        input.submission.availabilityPreference,
+        event.occurred_on,
         input.submission.description,
         input.submission.activeInteriorWaterIntrusion,
         input.submission.missingOrDisplacedShingles,
@@ -265,7 +290,7 @@ export async function createStormRequest(input: {
         input.submission.insuranceCarrier,
         input.submission.claimStatus,
         input.submission.claimNumber,
-        input.submission.adjusterAppointmentAt,
+        null,
         input.submission.preferredCommunication,
         stage,
         computePriorityScore(input.analysis),

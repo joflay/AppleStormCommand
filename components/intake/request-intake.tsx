@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Building2,
   CalendarDays,
+  CalendarClock,
   Camera,
   CheckCircle2,
   ClipboardCheck,
@@ -56,6 +57,7 @@ import { cn } from "@/lib/utils";
 
 type LocalAvailabilityWindow = {
   id: string;
+  mode: "next_available" | "custom";
   date: string;
   startTime: string;
   endTime: string;
@@ -70,7 +72,7 @@ type IntakeFormState = {
   city: ServiceAreaCity;
   zipCode: string;
   propertyType: "residential" | "multifamily" | "commercial";
-  stormDate: string;
+  availabilityPreference: "custom" | "next_available";
   description: string;
   activeInteriorWaterIntrusion: "yes" | "no" | "unsure";
   missingOrDisplacedShingles: "yes" | "no" | "unsure";
@@ -85,7 +87,6 @@ type IntakeFormState = {
     | "coverage_decision_pending"
     | "approved";
   claimNumber: string;
-  adjusterAppointmentLocal: string;
   preferredCommunication: "phone" | "text" | "email";
 };
 
@@ -214,11 +215,7 @@ function formatDateLabel(dateKey: string): string {
 }
 
 function createInitialForm(initialNow: string): IntakeFormState {
-  const today = dateKeyInTimeZone(
-    new Date(initialNow),
-    PEARLAND_SERVICE_AREA.timezone,
-  );
-  const tomorrow = addCalendarDays(today, 1);
+  const nextAvailableWindow = createNextAvailableWindow(initialNow);
 
   return {
     fullName: "",
@@ -228,38 +225,88 @@ function createInitialForm(initialNow: string): IntakeFormState {
     city: "Pearland",
     zipCode: "77584",
     propertyType: "residential",
-    stormDate: today,
+    availabilityPreference: "next_available",
     description: "",
     activeInteriorWaterIntrusion: "unsure",
     missingOrDisplacedShingles: "unsure",
     treeOrStructuralImpact: "unsure",
     temporaryProtectionInstalled: "no",
-    availabilityWindows: [
-      {
-        id: "initial-window",
-        date: tomorrow,
-        startTime: "13:00",
-        endTime: "16:00",
-        label: "Afternoon availability",
-      },
-    ],
+    availabilityWindows: [nextAvailableWindow],
     insuranceCarrier: "",
     claimStatus: "not_opened",
     claimNumber: "",
-    adjusterAppointmentLocal: "",
     preferredCommunication: "phone",
   };
 }
 
-function buildSubmission(form: IntakeFormState): IntakeSubmission {
-  const adjusterAppointmentAt = form.adjusterAppointmentLocal
-    ? zonedLocalDateTimeToIso(
-        form.adjusterAppointmentLocal.slice(0, 10),
-        form.adjusterAppointmentLocal.slice(11, 16),
-        PEARLAND_SERVICE_AREA.timezone,
-      )
-    : null;
+function createNextAvailableWindow(initialNow: string): LocalAvailabilityWindow {
+  const now = new Date(initialNow);
+  const today = dateKeyInTimeZone(now, PEARLAND_SERVICE_AREA.timezone);
+  const localParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PEARLAND_SERVICE_AREA.timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const values = Object.fromEntries(
+    localParts
+      .filter(({ type }) => type !== "literal")
+      .map(({ type, value }) => [type, value]),
+  );
+  const currentMinutes = Number(values.hour) * 60 + Number(values.minute);
+  const roundedNextHour = Math.ceil((currentMinutes + 60) / 60) * 60;
+  const serviceStart = 9 * 60;
+  const serviceEnd = 17 * 60;
+  const startMinutes = Math.max(serviceStart, roundedNextHour);
+  const hasTimeToday = startMinutes + 120 <= serviceEnd;
+  const date = hasTimeToday ? today : addCalendarDays(today, 1);
+  const start = hasTimeToday ? startMinutes : serviceStart;
+  const formatTime = (minutes: number) =>
+    `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+  return {
+    id: "initial-window",
+    mode: "next_available",
+    date,
+    startTime: formatTime(start),
+    endTime: formatTime(start + 120),
+    label: "Next available service window",
+  };
+}
+
+function createNextAvailableSearchWindows(initialNow: string) {
+  const preview = createNextAvailableWindow(initialNow);
+  const today = dateKeyInTimeZone(
+    new Date(initialNow),
+    PEARLAND_SERVICE_AREA.timezone,
+  );
+
+  return [0, 1, 2].flatMap((days) => {
+    const date = addCalendarDays(today, days);
+    if (date < preview.date) {
+      return [];
+    }
+
+    return [{
+      startAt: zonedLocalDateTimeToIso(
+        date,
+        date === preview.date ? preview.startTime : "09:00",
+        PEARLAND_SERVICE_AREA.timezone,
+      ),
+      endAt: zonedLocalDateTimeToIso(
+        date,
+        "17:00",
+        PEARLAND_SERVICE_AREA.timezone,
+      ),
+      label: "Next available service window",
+    }];
+  });
+}
+
+function buildSubmission(
+  form: IntakeFormState,
+  initialNow: string,
+): IntakeSubmission {
   return intakeSubmissionSchema.parse({
     fullName: form.fullName,
     phone: form.phone,
@@ -269,7 +316,7 @@ function buildSubmission(form: IntakeFormState): IntakeSubmission {
     state: PEARLAND_SERVICE_AREA.state,
     zipCode: form.zipCode,
     propertyType: form.propertyType,
-    stormDate: form.stormDate,
+    availabilityPreference: form.availabilityPreference,
     description: form.description,
     activeInteriorWaterIntrusion:
       form.activeInteriorWaterIntrusion,
@@ -278,23 +325,25 @@ function buildSubmission(form: IntakeFormState): IntakeSubmission {
     treeOrStructuralImpact: form.treeOrStructuralImpact,
     temporaryProtectionInstalled:
       form.temporaryProtectionInstalled,
-    availabilityWindows: form.availabilityWindows.map((window) => ({
-      startAt: zonedLocalDateTimeToIso(
-        window.date,
-        window.startTime,
-        PEARLAND_SERVICE_AREA.timezone,
-      ),
-      endAt: zonedLocalDateTimeToIso(
-        window.date,
-        window.endTime,
-        PEARLAND_SERVICE_AREA.timezone,
-      ),
-      label: window.label,
-    })),
+    availabilityWindows:
+      form.availabilityPreference === "next_available"
+        ? createNextAvailableSearchWindows(initialNow)
+        : form.availabilityWindows.map((window) => ({
+            startAt: zonedLocalDateTimeToIso(
+              window.date,
+              window.startTime,
+              PEARLAND_SERVICE_AREA.timezone,
+            ),
+            endAt: zonedLocalDateTimeToIso(
+              window.date,
+              window.endTime,
+              PEARLAND_SERVICE_AREA.timezone,
+            ),
+            label: window.label,
+          })),
     insuranceCarrier: form.insuranceCarrier,
     claimStatus: form.claimStatus,
     claimNumber: form.claimNumber,
-    adjusterAppointmentAt,
     preferredCommunication: form.preferredCommunication,
   });
 }
@@ -472,7 +521,6 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
           "city",
           "zipCode",
           "propertyType",
-          "stormDate",
           "description",
           "activeInteriorWaterIntrusion",
           "missingOrDisplacedShingles",
@@ -481,7 +529,6 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
           "insuranceCarrier",
           "claimStatus",
           "claimNumber",
-          "adjusterAppointmentLocal",
           "preferredCommunication",
         ] as const;
 
@@ -506,12 +553,18 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
         }
 
         if (patch.availabilityWindows !== null) {
+          next.availabilityPreference = "custom";
           const validWindows = patch.availabilityWindows
             .filter((window) => allowedDates.includes(window.date))
             .filter((window) => window.endTime > window.startTime)
+            .filter(
+              (window) =>
+                window.startTime >= "09:00" && window.endTime <= "17:00",
+            )
             .slice(0, 8)
             .map((window, index) => ({
               ...window,
+              mode: "custom" as const,
               id: `voice-${Date.now()}-${index}`,
             }));
 
@@ -520,10 +573,17 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
           }
         }
 
+        if (patch.availabilityPreference === "next_available") {
+          next.availabilityPreference = "next_available";
+          next.availabilityWindows = [createNextAvailableWindow(initialNow)];
+        } else if (patch.availabilityPreference === "custom") {
+          next.availabilityPreference = "custom";
+        }
+
         return next;
       });
     },
-    [allowedDates],
+    [allowedDates, initialNow],
   );
 
   function updateField<Key extends keyof IntakeFormState>(
@@ -557,12 +617,14 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
       ...form.availabilityWindows,
       {
         id: `window-${Date.now()}`,
+        mode: "custom",
         date: nextDate,
         startTime: "09:00",
         endTime: "12:00",
         label: "Inspection availability",
       },
     ]);
+    updateField("availabilityPreference", "custom");
   }
 
   function removeAvailability(id: string) {
@@ -623,9 +685,14 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
             "Each availability window must end after it starts.",
           );
         }
+        if (window.startTime < "09:00" || window.endTime > "17:00") {
+          throw new Error(
+            "Inspection availability must be within the 9:00 AM–5:00 PM service window.",
+          );
+        }
       }
 
-      const submission = buildSubmission(form);
+      const submission = buildSubmission(form, initialNow);
       const payload = new FormData();
       payload.set("submission", JSON.stringify(submission));
       photos.forEach((photo) => payload.append("photos", photo));
@@ -872,18 +939,6 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
             description="Describe only what you can see without climbing or entering an unsafe area."
           >
             <div className="grid gap-5">
-              <Field label="Date of storm" required className="max-w-sm">
-                <input
-                  required
-                  type="date"
-                  max={today}
-                  value={form.stormDate}
-                  onChange={(event) =>
-                    updateField("stormDate", event.target.value)
-                  }
-                  className={fieldClass}
-                />
-              </Field>
               <Field
                 label="Description of visible problems"
                 required
@@ -1002,74 +1057,126 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
             description="Choose real local windows within the next three calendar days, including weekends."
           >
             <div className="space-y-3">
-              {form.availabilityWindows.map((window, index) => (
-                <div
-                  key={window.id}
-                  className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4 md:grid-cols-[1.2fr_0.8fr_0.8fr_1.4fr_auto]"
-                >
-                  <Field label={`Date ${index + 1}`}>
-                    <select
-                      value={window.date}
-                      onChange={(event) =>
-                        updateAvailability(window.id, {
-                          date: event.target.value,
-                        })
-                      }
-                      className={fieldClass}
-                    >
-                      {allowedDates.map((date) => (
-                        <option key={date} value={date}>
-                          {formatDateLabel(date)}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="From">
-                    <input
-                      type="time"
-                      value={window.startTime}
-                      onChange={(event) =>
-                        updateAvailability(window.id, {
-                          startTime: event.target.value,
-                        })
-                      }
-                      className={fieldClass}
-                    />
-                  </Field>
-                  <Field label="Until">
-                    <input
-                      type="time"
-                      value={window.endTime}
-                      onChange={(event) =>
-                        updateAvailability(window.id, {
-                          endTime: event.target.value,
-                        })
-                      }
-                      className={fieldClass}
-                    />
-                  </Field>
-                  <Field label="Label">
-                    <input
-                      value={window.label}
-                      onChange={(event) =>
-                        updateAvailability(window.id, {
-                          label: event.target.value,
-                        })
-                      }
-                      className={fieldClass}
-                    />
-                  </Field>
-                  <button
-                    type="button"
-                    aria-label="Remove availability window"
-                    disabled={form.availabilityWindows.length === 1}
-                    onClick={() => removeAvailability(window.id)}
-                    className="mt-5 grid size-11 place-items-center rounded-xl border border-[var(--line)] bg-white text-[var(--ink-muted)] disabled:opacity-30"
+              <button
+                type="button"
+                onClick={() => {
+                  updateField(
+                    "availabilityWindows",
+                    [createNextAvailableWindow(initialNow)],
+                  );
+                  updateField("availabilityPreference", "next_available");
+                }}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--line-strong)] bg-white px-3 text-xs font-semibold"
+              >
+                <CalendarClock className="size-3.5" />
+                Use next available service window
+              </button>
+              {form.availabilityWindows.map((window, index) =>
+                window.mode === "next_available" ? (
+                  <div
+                    key={window.id}
+                    className="flex flex-col gap-4 rounded-2xl border border-[var(--brand)] bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <Trash2 className="size-4" />
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.1em] text-[var(--brand)]">
+                        Next available service window
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-[var(--ink)]">
+                        {formatDateLabel(window.date)} · {window.startTime}–{window.endTime}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                        The scheduler will choose the first feasible slot across the next three service days, within our 9:00 AM–5:00 PM service range.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        (() => {
+                          updateAvailability(window.id, {
+                            mode: "custom",
+                            label: "Inspection availability",
+                          });
+                          updateField("availabilityPreference", "custom");
+                        })()
+                      }
+                      className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-[var(--line-strong)] bg-white px-3 text-xs font-semibold"
+                    >
+                      Choose a different time
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    key={window.id}
+                    className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4 md:grid-cols-[1.2fr_0.8fr_0.8fr_1.4fr_auto]"
+                  >
+                    <Field label={`Date ${index + 1}`}>
+                      <select
+                        value={window.date}
+                        onChange={(event) =>
+                          updateAvailability(window.id, {
+                            date: event.target.value,
+                          })
+                        }
+                        className={fieldClass}
+                      >
+                        {allowedDates.map((date) => (
+                          <option key={date} value={date}>
+                            {formatDateLabel(date)}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="From">
+                      <input
+                        type="time"
+                        min="09:00"
+                        max="17:00"
+                        value={window.startTime}
+                        onChange={(event) =>
+                          updateAvailability(window.id, {
+                            startTime: event.target.value,
+                          })
+                        }
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <Field label="Until">
+                      <input
+                        type="time"
+                        min="09:00"
+                        max="17:00"
+                        value={window.endTime}
+                        onChange={(event) =>
+                          updateAvailability(window.id, {
+                            endTime: event.target.value,
+                          })
+                        }
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <Field label="Label">
+                      <input
+                        value={window.label}
+                        onChange={(event) =>
+                          updateAvailability(window.id, {
+                            label: event.target.value,
+                          })
+                        }
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <button
+                      type="button"
+                      aria-label="Remove availability window"
+                      disabled={form.availabilityWindows.length === 1}
+                      onClick={() => removeAvailability(window.id)}
+                      className="mt-5 grid size-11 place-items-center rounded-xl border border-[var(--line)] bg-white text-[var(--ink-muted)] disabled:opacity-30"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                ),
+              )}
               <button
                 type="button"
                 onClick={addAvailability}
@@ -1128,25 +1235,6 @@ export function RequestIntake({ initialNow }: { initialNow: string }) {
                   value={form.claimNumber}
                   onChange={(event) =>
                     updateField("claimNumber", event.target.value)
-                  }
-                  className={fieldClass}
-                />
-              </Field>
-              <Field
-                label="Adjuster appointment"
-                required={
-                  form.claimStatus === "adjuster_visit_scheduled"
-                }
-                hint="Service-area local time, when available"
-              >
-                <input
-                  type="datetime-local"
-                  value={form.adjusterAppointmentLocal}
-                  onChange={(event) =>
-                    updateField(
-                      "adjusterAppointmentLocal",
-                      event.target.value,
-                    )
                   }
                   className={fieldClass}
                 />

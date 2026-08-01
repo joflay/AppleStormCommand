@@ -44,6 +44,7 @@ type RequestRow = {
   longitude: number;
   estimated_inspection_minutes: number;
   required_capabilities: string[];
+  availability_preference: "custom" | "next_available";
   adjuster_appointment_at: Date | null;
   essential_information_complete: boolean;
 };
@@ -228,7 +229,8 @@ export async function createDraftResponsePlan(
           analysis.estimated_inspection_minutes,
           analysis.required_capabilities,
           request.adjuster_appointment_at,
-          request.essential_information_complete
+          request.essential_information_complete,
+          request.availability_preference
         FROM ${schema}.storm_requests AS request
         INNER JOIN ${schema}.request_analyses AS analysis
           ON analysis.request_id = request.id
@@ -388,6 +390,7 @@ export async function createDraftResponsePlan(
       longitude: row.longitude,
       estimatedInspectionMinutes: row.estimated_inspection_minutes,
       requiredCapabilities: row.required_capabilities,
+      availabilityPreference: row.availability_preference,
       availabilityWindows: availabilityByRequest.get(row.id) ?? [],
       adjusterAppointmentAt: row.adjuster_appointment_at,
       essentialInformationComplete: row.essential_information_complete,

@@ -258,6 +258,31 @@ function findCandidates(
   return candidates;
 }
 
+function compareCandidates(
+  request: SchedulingRequest,
+  left: Candidate,
+  right: Candidate,
+  ownerInspectorId: string,
+): number {
+  if (request.availabilityPreference === "next_available") {
+    const startDifference = left.startAt.getTime() - right.startAt.getTime();
+    if (startDifference !== 0) {
+      return startDifference;
+    }
+
+    const leftIsOwner = left.inspector.id === ownerInspectorId;
+    const rightIsOwner = right.inspector.id === ownerInspectorId;
+    if (leftIsOwner !== rightIsOwner) {
+      return Number(rightIsOwner) - Number(leftIsOwner);
+    }
+  }
+
+  return (
+    left.score - right.score ||
+    left.startAt.getTime() - right.startAt.getTime()
+  );
+}
+
 function exceptionFor(
   request: SchedulingRequest,
   ownerInspector: SchedulingInspector | null,
@@ -388,10 +413,8 @@ export function generateSchedulingRecommendations(
           context,
         ),
       )
-      .sort(
-        (left, right) =>
-          left.score - right.score ||
-          left.startAt.getTime() - right.startAt.getTime(),
+      .sort((left, right) =>
+        compareCandidates(request, left, right, ownerInspector.id),
       );
     const backupCandidates = qualifiedInspectors
       .filter(({ id }) => id !== ownerInspector.id)
@@ -403,10 +426,8 @@ export function generateSchedulingRecommendations(
           context,
         ),
       )
-      .sort(
-        (left, right) =>
-          left.score - right.score ||
-          left.startAt.getTime() - right.startAt.getTime(),
+      .sort((left, right) =>
+        compareCandidates(request, left, right, ownerInspector.id),
       );
     const candidates =
       request.urgency === "high"
@@ -417,6 +438,10 @@ export function generateSchedulingRecommendations(
               appointmentsByInspector,
               ownerInspector.id,
             ),
+          )
+      : request.availabilityPreference === "next_available"
+        ? [...ownerCandidates, ...backupCandidates].sort((left, right) =>
+            compareCandidates(request, left, right, ownerInspector.id),
           )
         : ownerCandidates.length > 0
           ? ownerCandidates

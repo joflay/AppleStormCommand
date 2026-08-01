@@ -62,7 +62,6 @@ function buildAnalysisFacts(submission: IntakeSubmission): object {
       zipCode: submission.zipCode.slice(0, 5),
     },
     propertyType: submission.propertyType,
-    stormDate: submission.stormDate,
     homeownerDescription: submission.description,
     activeInteriorWaterIntrusion:
       submission.activeInteriorWaterIntrusion,
@@ -74,8 +73,6 @@ function buildAnalysisFacts(submission: IntakeSubmission): object {
     claimStatus: submission.claimStatus,
     insuranceCarrierProvided: submission.insuranceCarrier.length > 0,
     claimNumberProvided: submission.claimNumber.length > 0,
-    adjusterAppointmentScheduled:
-      submission.adjusterAppointmentAt !== null,
     inspectionAvailabilityWindowCount:
       submission.availabilityWindows.length,
     preferredCommunication: submission.preferredCommunication,

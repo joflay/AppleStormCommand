@@ -31,6 +31,7 @@ function request(
     longitude: -95.28,
     estimatedInspectionMinutes: 60,
     requiredCapabilities: ["residential_inspection"],
+    availabilityPreference: "custom",
     availabilityWindows: [{ startAt: dayStart, endAt: dayEnd }],
     adjusterAppointmentAt: null,
     essentialInformationComplete: true,

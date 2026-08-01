@@ -20,6 +20,11 @@ export const claimStatusSchema = z.enum([
 
 export const communicationPreferenceSchema = z.enum(["phone", "text", "email"]);
 
+export const availabilityPreferenceSchema = z.enum([
+  "custom",
+  "next_available",
+]);
+
 export const urgencySchema = z.enum([
   "high",
   "standard",
@@ -150,7 +155,7 @@ export const intakeSubmissionSchema = z
     state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
     zipCode: z.string().trim().regex(/^\d{5}(?:-\d{4})?$/),
     propertyType: propertyTypeSchema,
-    stormDate: z.iso.date(),
+    availabilityPreference: availabilityPreferenceSchema.default("custom"),
     description: z.string().trim().min(10).max(5_000),
     activeInteriorWaterIntrusion: triStateSchema,
     missingOrDisplacedShingles: triStateSchema,
@@ -160,7 +165,6 @@ export const intakeSubmissionSchema = z
     insuranceCarrier: z.string().trim().max(120).default(""),
     claimStatus: claimStatusSchema,
     claimNumber: z.string().trim().max(80).default(""),
-    adjusterAppointmentAt: z.iso.datetime({ offset: true }).nullable().default(null),
     preferredCommunication: communicationPreferenceSchema,
   })
   .superRefine((submission, context) => {
@@ -175,16 +179,6 @@ export const intakeSubmissionSchema = z
       });
     }
 
-    if (
-      submission.claimStatus === "adjuster_visit_scheduled" &&
-      !submission.adjusterAppointmentAt
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "Adjuster appointment is required for this claim status",
-        path: ["adjusterAppointmentAt"],
-      });
-    }
   });
 
 export type PropertyType = z.infer<typeof propertyTypeSchema>;
@@ -197,6 +191,9 @@ export type AvailabilityWindowInput = z.infer<
   typeof availabilityWindowInputSchema
 >;
 export type InspectorCapability = z.infer<typeof inspectorCapabilitySchema>;
+export type AvailabilityPreference = z.infer<
+  typeof availabilityPreferenceSchema
+>;
 export type NeighborhoodZoneVertex = z.infer<
   typeof neighborhoodZoneVertexSchema
 >;

@@ -147,17 +147,18 @@ property.
 
 If there is immediate danger, injury, entrapment, fire, gas, collapse, water
 touching electrical systems, a severely sagging ceiling, or a water-main
-rupture, tell the caller to leave the unsafe area and contact emergency
-services or the appropriate utility. Clearly say this prototype does not call
-them.
+rupture, tell the caller to leave the unsafe area and not continue inspecting
+it.
 
 Collect contact details, a complete house number and street inside an active
 neighborhood zone in Pearland ZIP 77584 or Manvel ZIP 77578,
-property type, storm date, a concise description, water intrusion, displaced
+property type, a concise description, water intrusion, displaced
 shingles, tree or structural impact, temporary protection, inspection
 availability, claim stage, carrier and claim number when available, adjuster
-appointment, and communication preference. Read the address back and confirm
-it; never invent or approximate an address.
+communication preference. If the homeowner wants the next available service
+time, set availabilityPreference to next_available; otherwise collect specific
+availability windows. Read the address back and confirm it; never invent or
+approximate an address.
 Allowed inspection dates are: ${allowedDates.join(", ")}. Times are local to
 the service area.
 

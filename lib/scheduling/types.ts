@@ -1,4 +1,7 @@
-import type { Urgency } from "@/lib/domain/schemas";
+import type {
+  AvailabilityPreference,
+  Urgency,
+} from "@/lib/domain/schemas";
 
 export type SchedulingWindow = {
   startAt: Date;
@@ -39,6 +42,7 @@ export type SchedulingRequest = {
   longitude: number;
   estimatedInspectionMinutes: number;
   requiredCapabilities: string[];
+  availabilityPreference: AvailabilityPreference;
   availabilityWindows: SchedulingWindow[];
   adjusterAppointmentAt: Date | null;
   essentialInformationComplete: boolean;
